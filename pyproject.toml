@@ -1,0 +1,13 @@
+[project]
+name = "contest-hunter"
+version = "0.1.0"
+description = "MCP server that tracks online contests for an autonomous bot"
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8", "boto3>=1.35"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
