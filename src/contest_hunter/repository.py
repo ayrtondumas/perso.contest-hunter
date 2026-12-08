@@ -79,6 +79,19 @@ class DynamoContestRepository:
         )
         return [_strip_keys(item) for item in page.get("Items", [])]
 
+    def events_since(self, at: str) -> list[dict]:
+        items, arguments = [], {
+            "FilterExpression": Attr("sk").begins_with("LOG#") & Attr("at").gte(at),
+            "ProjectionExpression": "#at, #kind",
+            "ExpressionAttributeNames": {"#at": "at", "#kind": "kind"},
+        }
+        while True:
+            page = self._table.scan(**arguments)
+            items.extend(_from_dynamo(item) for item in page.get("Items", []))
+            if "LastEvaluatedKey" not in page:
+                return items
+            arguments["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
     def _query(self, **arguments) -> list[dict]:
         items = []
         while True:

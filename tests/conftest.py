@@ -38,6 +38,9 @@ class FakeRepository:
     def logs(self, contest_id, limit):
         return [event for event in reversed(self.events) if event["id"] == contest_id][:limit]
 
+    def events_since(self, at):
+        return [{"at": event["at"], "kind": event["kind"]} for event in self.events if event["at"] >= at]
+
 
 class FakeClock:
     def __init__(self):

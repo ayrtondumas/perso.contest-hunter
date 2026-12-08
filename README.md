@@ -16,9 +16,12 @@ Auth: `Authorization: Bearer <token>` (token in SSM `/contest-hunter/token`).
 2. Enter each one, then `record_entry` (schedules the next entry from `frequency`: once/daily/weekly/monthly).
 3. Nothing due → sleep until `wake_at`.
 4. New finds → `check_urls` (batch, up to 50) → `add_contest` for unknown ones. Ids are derived from the normalized URL, so re-adding is harmless.
-5. Results → `set_status` `won` / `lost`, or `skipped` to stop following.
+5. Results → `set_status` `won` / `lost`, or `skipped` to stop entering.
 
-Statuses: `new` (triage) · `following` (enter it) · `entered` (awaiting result) · `won` · `lost` · `expired` · `skipped`.
+Statuses, in progress: `inbox` (found, not decided) · `active` (keep entering) · `awaiting` (no more entries, waiting for the draw).
+Cleared: `won` · `lost` · `skipped` (deliberately ignored) · `expired` (deadline passed while inbox/active).
+
+Dashboard: `https://contest-hunter.tonton.company/state` (token required, read-only).
 
 ## Dev
 

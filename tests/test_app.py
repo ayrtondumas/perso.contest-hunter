@@ -8,11 +8,12 @@ from contest_hunter.mcp import McpServer
 from contest_hunter.tools import full_server, lite_server
 
 TOKEN = "s3cret-token"
+DASHBOARD = "<html>dashboard</html>"
 
 
 @pytest.fixture
 def app(service):
-    return App({"/mcp": full_server(service), "/mcp/lite": lite_server(service)}, lambda: TOKEN)
+    return App({"/mcp": full_server(service), "/mcp/lite": lite_server(service)}, service, lambda: TOKEN, DASHBOARD)
 
 
 def _event(path="/mcp", method="POST", body=None, token=TOKEN, encode=False):
@@ -172,3 +173,93 @@ def test_servers_are_mcp_servers(app, service):
 
     # then
     assert kinds == {McpServer}
+
+
+def test_dashboard_is_public_and_locked_down(app):
+    # given
+    event = _event("/state", method="GET", token=None)
+
+    # when
+    response = app.handle(event)
+
+    # then
+    assert response["statusCode"] == 200
+    assert response["body"] == DASHBOARD
+    assert response["headers"]["Content-Type"].startswith("text/html")
+    assert "default-src 'none'" in response["headers"]["Content-Security-Policy"]
+    assert response["headers"]["Referrer-Policy"] == "no-referrer"
+
+
+def test_dashboard_rejects_post(app):
+    # given
+    event = _event("/state", method="POST", token=None)
+
+    # when
+    response = app.handle(event)
+
+    # then
+    assert response["statusCode"] == 405
+
+
+def test_state_api_requires_token(app):
+    # given
+    event = _event("/api/state", method="GET", token=None)
+
+    # when
+    response = app.handle(event)
+
+    # then
+    assert response["statusCode"] == 401
+
+
+def test_state_api_returns_snapshot(app, service):
+    # given
+    service.add_contest("https://a.com/low", "Low", priority=1)
+    service.add_contest("https://a.com/high", "High", priority=5)
+
+    # when
+    response = app.handle(_event("/api/state", method="GET"))
+
+    # then
+    payload = json.loads(response["body"])
+    assert response["statusCode"] == 200
+    assert response["headers"]["Cache-Control"] == "no-store"
+    assert [contest["title"] for contest in payload["contests"]] == ["High", "Low"]
+    assert payload["stats"]["total"] == 2
+    assert payload["generated_at"] == "2026-12-08T12:00:00Z"
+
+
+def test_contest_api_returns_history(app, service):
+    # given
+    added = service.add_contest("https://a.com/x", "Bike")
+    service.record_entry(added["id"], note="done")
+
+    # when
+    response = app.handle(_event(f"/api/contests/{added['id']}", method="GET"))
+
+    # then
+    payload = json.loads(response["body"])
+    assert payload["title"] == "Bike"
+    assert payload["history"][0]["note"] == "done"
+
+
+def test_contest_api_unknown_id(app):
+    # given
+    event = _event("/api/contests/missing", method="GET")
+
+    # when
+    response = app.handle(event)
+
+    # then
+    assert response["statusCode"] == 404
+
+
+def test_state_api_is_read_only(app):
+    # given
+    event = _event("/api/state", method="POST", body={})
+
+    # when
+    response = app.handle(event)
+
+    # then
+    assert response["statusCode"] == 405

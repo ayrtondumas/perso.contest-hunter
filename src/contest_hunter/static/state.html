@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Contest Hunter · tonton.company</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23e2572b'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-size='42' font-style='italic' text-anchor='middle' fill='%23fff'%3Et%3C/text%3E%3C/svg%3E">
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f1ea; --ink: #1d1a17; --muted: #6f675e; --accent: #e2572b;
+      --card: #fcfaf7; --line: rgba(29, 26, 23, 0.12); --hover: rgba(29, 26, 23, 0.04);
+      --series-1: #257de0; --series-2: #f47230;
+      --grid: #ebe6df; --axis: #c9c2b8; --wash: rgba(29, 26, 23, 0.05);
+      --meter: #257de0; --meter-track: #cce3fd;
+      --blue: #2370cd; --green: #1f8a4c; --amber: #a86f00; --grey: #8a8178;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --bg: #14110f; --ink: #f3ece3; --muted: #a39a8f; --accent: #ff7a4d;
+        --card: #1e1b19; --line: rgba(243, 236, 227, 0.12); --hover: rgba(243, 236, 227, 0.05);
+        --series-1: #338ced; --series-2: #e76624;
+        --grid: #2e2a27; --axis: #4a4541; --wash: rgba(243, 236, 227, 0.06);
+        --meter: #338ced; --meter-track: #0e3d7e;
+        --blue: #6fa0ff; --green: #4ccf86; --amber: #f2b134; --grey: #8f877e;
+      }
+    }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--bg); color: var(--ink); font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+    .wrap { width: min(1140px, 100% - 2rem); margin-inline: auto; }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; padding: 1.5rem 0; }
+    .mark { display: flex; align-items: center; gap: 0.6rem; font-weight: 650; letter-spacing: -0.02em; color: inherit; text-decoration: none; }
+    .mark i { width: 26px; height: 26px; border-radius: 8px; background: var(--accent); color: #fff; display: grid; place-items: center; font: italic 19px Georgia, serif; }
+    .mark span { color: var(--muted); font-weight: 450; }
+    .actions { display: flex; align-items: center; gap: 0.75rem; color: var(--muted); font-size: 0.85rem; }
+    button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 0.35rem 0.9rem; cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    h1 { font-family: ui-serif, "New York", Georgia, serif; font-weight: 400; font-size: clamp(2.2rem, 6vw, 3.4rem); letter-spacing: -0.03em; line-height: 1; margin: 1rem 0 1.75rem; }
+    h1 em { color: var(--accent); }
+    h2 { font-size: 1rem; font-weight: 600; }
+    .sub { color: var(--muted); font-size: 0.85rem; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 1.1rem 1.25rem; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+    .stat b { display: block; font-size: 1.7rem; font-weight: 600; letter-spacing: -0.02em; }
+    .stat span { color: var(--muted); font-size: 0.85rem; }
+    .stat.hot b { color: var(--accent); }
+    .panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1.75rem; align-items: start; }
+    .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 0.75rem; }
+    .legend { display: flex; gap: 1rem; color: var(--muted); font-size: 0.82rem; flex-wrap: wrap; }
+    .legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+    .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .chart { position: relative; width: 100%; }
+    .chart svg { display: block; overflow: visible; }
+    .chart .grid { stroke: var(--grid); stroke-width: 1; }
+    .chart .axis { stroke: var(--axis); stroke-width: 1; }
+    .chart .tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+    .chart .s1 { fill: var(--series-1); }
+    .chart .s2 { fill: var(--series-2); }
+    .chart .wash { fill: transparent; }
+    .chart .day { outline: none; cursor: default; }
+    .chart .day:hover .wash, .chart .day:focus .wash { fill: var(--wash); }
+    .chart .day:hover path, .chart .day:focus path { filter: brightness(1.08); }
+    .chart .empty-note { fill: var(--muted); font-size: 13px; }
+    .tip { position: absolute; top: 0; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0.5rem 0.7rem; font-size: 0.82rem; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); min-width: 140px; transform: translateX(-50%); }
+    .tip[hidden] { display: none; }
+    .tip .date { color: var(--muted); margin-bottom: 0.25rem; }
+    .tip div.line { display: flex; align-items: center; gap: 0.45rem; white-space: nowrap; }
+    .tip .key { width: 12px; height: 2px; border-radius: 1px; display: inline-block; }
+    .tip b { font-variant-numeric: tabular-nums; }
+    .tip .name { color: var(--muted); }
+    details.table-view { margin-top: 0.75rem; font-size: 0.85rem; }
+    details.table-view summary { color: var(--muted); cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 0.4rem 0.5rem; border-top: 1px solid var(--line); vertical-align: middle; }
+    thead th { color: var(--muted); font-weight: 500; font-size: 0.78rem; border-top: 0; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    tr.group th { color: var(--ink); font-weight: 600; background: var(--hover); }
+    tr.group th.num { font-variant-numeric: tabular-nums; }
+    tr.status { cursor: pointer; }
+    tr.status:hover td { background: var(--hover); }
+    tr.status.zero td { opacity: 0.5; }
+    .hint { display: block; color: var(--muted); font-size: 0.76rem; white-space: nowrap; }
+    #status-table { overflow-x: auto; }
+    .meter { width: 100%; min-width: 60px; height: 8px; border-radius: 999px; background: var(--meter-track); overflow: hidden; }
+    .meter i { display: block; height: 100%; border-radius: 999px; background: var(--meter); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .tabs button { font-size: 0.85rem; }
+    .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+    .tabs small { opacity: 0.65; margin-left: 0.3rem; }
+    input { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 0.45rem 1rem; min-width: 240px; outline: none; }
+    input:focus { border-color: var(--accent); }
+    .list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--card); }
+    .row { border-top: 1px solid var(--line); }
+    .row:first-child { border-top: 0; }
+    .summary { display: grid; grid-template-columns: 1fr auto; gap: 1rem; padding: 0.85rem 1.1rem; cursor: pointer; }
+    .summary:hover { background: var(--hover); }
+    .title { font-weight: 600; overflow-wrap: anywhere; }
+    .title a { color: inherit; text-decoration: none; }
+    .title a:hover { color: var(--accent); text-decoration: underline; }
+    .meta { color: var(--muted); font-size: 0.85rem; margin-top: 0.15rem; overflow-wrap: anywhere; }
+    .side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; font-size: 0.82rem; color: var(--muted); text-align: right; white-space: nowrap; }
+    .pill { font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.6rem; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+    .s-active { color: var(--blue); } .s-inbox { color: var(--grey); } .s-awaiting { color: var(--amber); }
+    .s-won { color: var(--green); } .s-lost, .s-expired, .s-skipped { color: var(--grey); opacity: 0.85; }
+    .due { color: var(--accent); font-weight: 600; }
+    .prio { letter-spacing: 1px; color: var(--accent); }
+    .details { display: none; padding: 0 1.1rem 1rem; color: var(--muted); font-size: 0.88rem; }
+    .row.open .details { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; }
+    .details h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink); margin-bottom: 0.35rem; }
+    .details p { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .details dl { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.75rem; margin-top: 0.75rem; }
+    .details dt { color: var(--ink); }
+    .details dd { overflow-wrap: anywhere; }
+    .history li { list-style: none; padding: 0.3rem 0; border-top: 1px dashed var(--line); }
+    .history ul { padding: 0; }
+    .history time { color: var(--ink); margin-right: 0.5rem; }
+    .empty { padding: 2.5rem 1rem; text-align: center; color: var(--muted); }
+    .login { max-width: 420px; margin: 12vh auto 0; }
+    .login h1 { margin: 0 0 0.75rem; font-size: 2.2rem; }
+    .login p { color: var(--muted); margin-bottom: 1.25rem; }
+    .login form { display: flex; gap: 0.5rem; }
+    .login input { flex: 1; min-width: 0; }
+    .error { color: var(--accent); margin-top: 0.75rem; min-height: 1.2em; font-size: 0.88rem; }
+    footer { color: var(--muted); font-size: 0.8rem; padding: 2rem 0; }
+    [hidden] { display: none !important; }
+    @media (max-width: 860px) {
+      .panels { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .summary { grid-template-columns: 1fr; }
+      .side { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; }
+      .row.open .details { grid-template-columns: 1fr; }
+      input { min-width: 0; width: 100%; }
+      .col-value { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="mark" href="https://tonton.company"><i>t</i>contest hunter<span>.tonton.company</span></a>
+      <div class="actions" id="actions" hidden>
+        <span id="updated"></span>
+        <button id="refresh" type="button">Refresh</button>
+        <button id="signout" type="button">Sign out</button>
+      </div>
+    </header>
+
+    <section class="login card" id="login" hidden>
+      <h1>Hello <em>again.</em></h1>
+      <p>Paste the contest-hunter token to see the state. It stays in this browser only.</p>
+      <form id="login-form">
+        <input id="token" type="password" placeholder="Bearer token" autocomplete="off" required>
+        <button class="primary" type="submit">Open</button>
+      </form>
+      <div class="error" id="login-error"></div>
+    </section>
+
+    <main id="app" hidden>
+      <h1>The <em>hunt</em>, at a glance.</h1>
+      <section class="stats" id="stats"></section>
+
+      <section class="panels">
+        <figure class="card">
+          <div class="panel-head">
+            <div>
+              <h2>Activity</h2>
+              <div class="sub">Per day, last 30 days (UTC)</div>
+            </div>
+            <div class="legend">
+              <span><i class="swatch" style="background: var(--series-1)"></i>Entries sent</span>
+              <span><i class="swatch" style="background: var(--series-2)"></i>Contests found</span>
+            </div>
+          </div>
+          <div class="chart" id="chart"></div>
+          <details class="table-view">
+            <summary>Table view</summary>
+            <div id="activity-table"></div>
+          </details>
+        </figure>
+
+        <section class="card">
+          <div class="panel-head">
+            <div>
+              <h2>By status</h2>
+              <div class="sub">Click a status to filter the list</div>
+            </div>
+          </div>
+          <div id="status-table"></div>
+        </section>
+      </section>
+
+      <section class="toolbar">
+        <div class="tabs" id="tabs"></div>
+        <input id="search" type="search" placeholder="Search title, prize, notes…">
+      </section>
+      <section class="list" id="list"></section>
+      <footer id="footer"></footer>
+    </main>
+  </div>
+
+  <script>
+    "use strict";
+    const KEY = "contest-hunter-token";
+    const SVG = "http://www.w3.org/2000/svg";
+    const STATUSES = ["active", "inbox", "awaiting", "won", "lost", "skipped", "expired"];
+    const GROUPS = [["In progress", ["inbox", "active", "awaiting"]], ["Cleared", ["won", "lost", "skipped", "expired"]]];
+    const LABELS = { inbox: "Inbox", active: "Active", awaiting: "Awaiting draw", won: "Won", lost: "Lost", skipped: "Skipped", expired: "Expired" };
+    const HINTS = {
+      inbox: "Found, not decided yet", active: "Still entering", awaiting: "Done entering, waiting for the draw",
+      won: "Prize won", lost: "Draw done, not won", skipped: "Deliberately ignored", expired: "Closed before it was entered",
+    };
+    const $ = (id) => document.getElementById(id);
+    let token = localStorage.getItem(KEY);
+    let snapshot = null;
+    let filter = null;
+    let query = "";
+    let loadedAt = 0;
+    const open = new Set();
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    }
+
+    function svg(tag, attributes) {
+      const node = document.createElementNS(SVG, tag);
+      for (const [name, value] of Object.entries(attributes || {})) node.setAttribute(name, String(value));
+      return node;
+    }
+
+    function safeUrl(value) {
+      try {
+        const url = new URL(value);
+        return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function moment(value, endOfDay) {
+      if (!value) return null;
+      if (value.length === 10) return Date.parse(value + (endOfDay ? "T23:59:59Z" : "T00:00:00Z"));
+      return Date.parse(value);
+    }
+
+    function relative(time) {
+      if (time === null || Number.isNaN(time)) return null;
+      const delta = time - Date.now();
+      const size = Math.abs(delta);
+      for (const [ms, unit] of [[86400000, "d"], [3600000, "h"], [60000, "m"]]) {
+        if (size >= ms) {
+          const n = Math.round(size / ms);
+          return delta >= 0 ? `in ${n}${unit}` : `${n}${unit} ago`;
+        }
+      }
+      return delta >= 0 ? "in <1m" : "just now";
+    }
+
+    function local(value) {
+      const time = moment(value, false);
+      return time === null ? "" : new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    }
+
+    function dayLabel(date, long) {
+      return new Date(date + "T12:00:00Z").toLocaleDateString(undefined, long ? { weekday: "short", month: "short", day: "numeric" } : { month: "short", day: "numeric" });
+    }
+
+    function isDue(contest, now) {
+      if (contest.status !== "active") return false;
+      const deadline = moment(contest.deadline, true);
+      if (deadline !== null && deadline < now) return false;
+      return !contest.next_at || moment(contest.next_at) <= now;
+    }
+
+    function money(value) {
+      return typeof value === "number" && value > 0 ? "$" + value.toLocaleString(undefined, { maximumFractionDigits: 0 }) : null;
+    }
+
+    async function api(path) {
+      const response = await fetch(path, { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+      if (response.status === 401) {
+        signOut("That token was rejected.");
+        throw new Error("unauthorized");
+      }
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.json();
+    }
+
+    function signOut(message) {
+      localStorage.removeItem(KEY);
+      token = null;
+      snapshot = null;
+      $("app").hidden = true;
+      $("actions").hidden = true;
+      $("login").hidden = false;
+      $("login-error").textContent = message || "";
+      $("token").value = "";
+      $("token").focus();
+    }
+
+    async function load() {
+      if (!token) return signOut();
+      try {
+        snapshot = await api("/api/state");
+        loadedAt = Date.now();
+        $("login").hidden = true;
+        $("app").hidden = false;
+        $("actions").hidden = false;
+        render();
+      } catch (error) {
+        if (error.message !== "unauthorized") $("updated").textContent = "Refresh failed: " + error.message;
+      }
+    }
+
+    function summarize(contests, now) {
+      const result = { all: contests.length, due: 0 };
+      for (const status of STATUSES) result[status] = { count: 0, entries: 0, value: 0 };
+      for (const contest of contests) {
+        const bucket = result[contest.status] || (result[contest.status] = { count: 0, entries: 0, value: 0 });
+        bucket.count += 1;
+        bucket.entries += contest.entries || 0;
+        bucket.value += typeof contest.value === "number" ? contest.value : 0;
+        if (isDue(contest, now)) result.due += 1;
+      }
+      return result;
+    }
+
+    function renderStats(stats, summary) {
+      const cards = [
+        ["To enter", summary.due, summary.due > 0],
+        ["Active", summary.active.count],
+        ["Awaiting draw", summary.awaiting.count],
+        ["Won", summary.won.count, summary.won.count > 0],
+        ["Entries sent", stats.entries],
+        ["Tracked", stats.total],
+      ];
+      $("stats").replaceChildren(...cards.map(([label, value, hot]) => {
+        const card = el("div", "card stat" + (hot ? " hot" : ""));
+        card.append(el("b", null, (value ?? 0).toLocaleString()), el("span", null, label));
+        return card;
+      }));
+    }
+
+    function niceStep(max) {
+      const raw = Math.max(1, max / 4);
+      const power = 10 ** Math.floor(Math.log10(raw));
+      for (const factor of [1, 2, 5, 10]) if (factor * power >= raw) return factor * power;
+      return 10 * power;
+    }
+
+    function column(x, y, width, height) {
+      const r = Math.min(4, height, width / 2);
+      return `M${x},${y + height}V${y + r}A${r},${r} 0 0 1 ${x + r},${y}H${x + width - r}A${r},${r} 0 0 1 ${x + width},${y + r}V${y + height}Z`;
+    }
+
+    function tooltipLine(colorVar, value, name) {
+      const line = el("div", "line");
+      const key = el("i", "key");
+      key.style.background = `var(${colorVar})`;
+      line.append(key, el("b", null, value), el("span", "name", name));
+      return line;
+    }
+
+    function renderChart(activity) {
+      const box = $("chart");
+      const width = Math.max(280, Math.floor(box.clientWidth));
+      const height = 300;
+      const margin = { top: 10, right: 6, bottom: 24, left: 30 };
+      const plotWidth = width - margin.left - margin.right;
+      const plotHeight = height - margin.top - margin.bottom;
+      const max = Math.max(0, ...activity.map((day) => Math.max(day.entries, day.found)));
+      const step = niceStep(max);
+      const top = step * 4;
+      const base = margin.top + plotHeight;
+      const root = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "group", "aria-label": `Entries sent and contests found per day, last ${activity.length} days` });
+
+      for (let i = 0; i <= 4; i += 1) {
+        const y = base - (i / 4) * plotHeight;
+        root.append(svg("line", { x1: margin.left, x2: width - margin.right, y1: y, y2: y, class: i === 0 ? "axis" : "grid" }));
+        const tick = svg("text", { x: margin.left - 8, y: y + 4, "text-anchor": "end", class: "tick" });
+        tick.textContent = (i * step).toLocaleString();
+        root.append(tick);
+      }
+
+      const band = plotWidth / activity.length;
+      const barWidth = Math.max(2, Math.min(24, (band - 6) / 2));
+      const tip = el("div", "tip");
+      tip.hidden = true;
+      const last = activity.length - 1;
+
+      activity.forEach((day, index) => {
+        const x0 = margin.left + index * band;
+        const center = x0 + band / 2;
+        const label = `${dayLabel(day.date, true)}: ${day.entries} entries sent, ${day.found} contests found${day.won ? `, ${day.won} won` : ""}`;
+        const group = svg("g", { class: "day", tabindex: 0, role: "img", "aria-label": label });
+        group.append(svg("rect", { x: x0, y: margin.top, width: band, height: plotHeight + margin.bottom, class: "wash" }));
+        [["entries", "s1", center - 1 - barWidth], ["found", "s2", center + 1]].forEach(([key, className, x]) => {
+          const value = day[key];
+          if (!value) return;
+          const barHeight = Math.max(1, (value / top) * plotHeight);
+          group.append(svg("path", { d: column(x, base - barHeight, barWidth, barHeight), class: className }));
+        });
+        if ((last - index) % 7 === 0) {
+          const text = svg("text", { x: center, y: height - 6, "text-anchor": "middle", class: "tick" });
+          text.textContent = dayLabel(day.date, false);
+          group.append(text);
+        }
+        const show = () => {
+          tip.replaceChildren(el("div", "date", dayLabel(day.date, true)), tooltipLine("--series-1", day.entries, "entries sent"), tooltipLine("--series-2", day.found, "contests found"));
+          if (day.won) tip.append(el("div", "line", `🏆 ${day.won} won`));
+          tip.hidden = false;
+          const half = 80;
+          tip.style.left = Math.min(width - half, Math.max(half, center)) + "px";
+        };
+        const hide = () => { tip.hidden = true; };
+        group.addEventListener("pointerenter", show);
+        group.addEventListener("focus", show);
+        group.addEventListener("pointerleave", hide);
+        group.addEventListener("blur", hide);
+        root.append(group);
+      });
+
+      if (max === 0) {
+        const note = svg("text", { x: margin.left + plotWidth / 2, y: margin.top + plotHeight / 2, "text-anchor": "middle", class: "empty-note" });
+        note.textContent = "No activity yet. Bars appear as the bot finds and enters contests.";
+        root.append(note);
+      }
+      box.replaceChildren(root, tip);
+    }
+
+    function renderActivityTable(activity) {
+      const rows = activity.filter((day) => day.entries || day.found || day.won).reverse();
+      if (!rows.length) {
+        $("activity-table").replaceChildren(el("p", "sub", "No activity in the last 30 days."));
+        return;
+      }
+      const table = el("table");
+      const head = el("tr");
+      head.append(el("th", null, "Day"), el("th", "num", "Entries sent"), el("th", "num", "Contests found"), el("th", "num", "Won"));
+      const thead = el("thead");
+      thead.append(head);
+      const body = el("tbody");
+      for (const day of rows) {
+        const row = el("tr");
+        row.append(el("td", null, dayLabel(day.date, true)), el("td", "num", day.entries), el("td", "num", day.found), el("td", "num", day.won));
+        body.append(row);
+      }
+      table.append(thead, body);
+      $("activity-table").replaceChildren(table);
+    }
+
+    function meter(share) {
+      const track = el("div", "meter");
+      track.setAttribute("role", "img");
+      track.setAttribute("aria-label", Math.round(share * 100) + "% of all contests");
+      const fill = el("i");
+      fill.style.width = (share * 100).toFixed(1) + "%";
+      track.append(fill);
+      return track;
+    }
+
+    function renderStatusTable(summary) {
+      const total = Math.max(1, summary.all);
+      const table = el("table");
+      const head = el("tr");
+      head.append(el("th", null, "Status"), el("th", "num", "Contests"), el("th", null, "Share"), el("th", "num", "Entries"), el("th", "num col-value", "Prize value"));
+      const thead = el("thead");
+      thead.append(head);
+      const body = el("tbody");
+      for (const [name, statuses] of GROUPS) {
+        const totals = statuses.reduce((sum, status) => ({
+          count: sum.count + summary[status].count, entries: sum.entries + summary[status].entries, value: sum.value + summary[status].value,
+        }), { count: 0, entries: 0, value: 0 });
+        const group = el("tr", "group");
+        const share = el("th");
+        share.append(meter(totals.count / total));
+        group.append(el("th", null, name), el("th", "num", totals.count), share, el("th", "num", totals.entries), el("th", "num col-value", money(totals.value) || "—"));
+        body.append(group);
+        for (const status of statuses) {
+          const bucket = summary[status];
+          const row = el("tr", "status" + (bucket.count ? "" : " zero"));
+          const cell = el("td");
+          cell.append(el("span", "pill s-" + status, LABELS[status]), el("span", "hint", HINTS[status]));
+          const bar = el("td");
+          bar.append(meter(bucket.count / total));
+          row.append(cell, el("td", "num", bucket.count), bar, el("td", "num", bucket.entries), el("td", "num col-value", money(bucket.value) || "—"));
+          row.addEventListener("click", () => {
+            filter = status;
+            render();
+            $("tabs").scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+          body.append(row);
+        }
+      }
+      table.append(thead, body);
+      $("status-table").replaceChildren(table);
+    }
+
+    function renderTabs(summary) {
+      const tabs = [["due", "To enter", summary.due], ["all", "All", summary.all], ...STATUSES.map((status) => [status, LABELS[status], summary[status].count])];
+      $("tabs").replaceChildren(...tabs.filter(([key, , count]) => key === "all" || key === "due" || count > 0 || key === filter).map(([key, label, count]) => {
+        const button = el("button", null, label);
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(filter === key));
+        button.append(el("small", null, count));
+        button.addEventListener("click", () => { filter = key; render(); });
+        return button;
+      }));
+    }
+
+    function matches(contest) {
+      if (!query) return true;
+      const haystack = [contest.title, contest.prize, contest.notes, contest.url, contest.source, ...(contest.tags || [])].join(" ").toLowerCase();
+      return haystack.includes(query);
+    }
+
+    function details(contest) {
+      const box = el("div", "details");
+      const left = el("div");
+      left.append(el("h3", null, "Notes"), el("p", null, contest.notes || "No notes."));
+      const facts = el("dl");
+      const rows = [
+        ["Source", contest.source],
+        ["Tags", (contest.tags || []).join(", ")],
+        ["Deadline", contest.deadline],
+        ["Last entry", local(contest.last_entry_at)],
+        ["Added", local(contest.created_at)],
+        ["Id", contest.id],
+      ];
+      for (const [label, value] of rows) {
+        if (!value) continue;
+        facts.append(el("dt", null, label), el("dd", null, value));
+      }
+      left.append(facts);
+      const right = el("div", "history");
+      right.append(el("h3", null, "History"));
+      const list = el("ul");
+      list.append(el("li", null, "Loading…"));
+      right.append(list);
+      box.append(left, right);
+      api("/api/contests/" + encodeURIComponent(contest.id)).then((full) => {
+        const events = full.history || [];
+        list.replaceChildren(...(events.length ? events.map((event) => {
+          const item = el("li");
+          item.append(el("time", null, local(event.at)), el("span", null, (LABELS[event.kind] || event.kind) + (event.note ? " · " + event.note : "")));
+          return item;
+        }) : [el("li", null, "No events yet.")]));
+      }).catch(() => list.replaceChildren(el("li", null, "Could not load history.")));
+      return box;
+    }
+
+    function row(contest, now) {
+      const item = el("article", "row" + (open.has(contest.id) ? " open" : ""));
+      const summary = el("div", "summary");
+      const main = el("div");
+      const title = el("div", "title");
+      const href = safeUrl(contest.url);
+      if (href) {
+        const link = el("a", null, contest.title || contest.url);
+        link.href = href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.addEventListener("click", (event) => event.stopPropagation());
+        title.append(link);
+      } else {
+        title.textContent = contest.title || contest.url;
+      }
+      const meta = [contest.prize, money(contest.value), contest.frequency !== "once" ? contest.frequency : null, contest.source]
+        .filter(Boolean).join(" · ");
+      main.append(title, el("div", "meta", meta || "—"));
+
+      const side = el("div", "side");
+      const top = el("div");
+      top.append(el("span", "prio", "●".repeat(contest.priority || 3)), document.createTextNode(" "), el("span", "pill s-" + contest.status, LABELS[contest.status] || contest.status));
+      side.append(top);
+      if (isDue(contest, now)) side.append(el("span", "due", "to enter now"));
+      else if (contest.status === "active" && contest.next_at) side.append(el("span", null, "next " + relative(moment(contest.next_at))));
+      const deadline = moment(contest.deadline, true);
+      if (deadline !== null) side.append(el("span", null, (deadline < now ? "closed " : "closes ") + relative(deadline)));
+      side.append(el("span", null, (contest.entries || 0) + (contest.entries === 1 ? " entry" : " entries")));
+
+      summary.append(main, side);
+      summary.addEventListener("click", () => {
+        if (open.has(contest.id)) open.delete(contest.id); else open.add(contest.id);
+        item.classList.toggle("open");
+        if (item.classList.contains("open") && !item.querySelector(".details")) item.append(details(contest));
+      });
+      item.append(summary);
+      if (open.has(contest.id)) item.append(details(contest));
+      return item;
+    }
+
+    function render() {
+      if (!snapshot) return;
+      const now = Date.now();
+      const contests = snapshot.contests || [];
+      const activity = snapshot.activity || [];
+      const summary = summarize(contests, now);
+      if (filter === null) filter = summary.due > 0 ? "due" : "all";
+      renderStats(snapshot.stats || {}, summary);
+      renderChart(activity);
+      renderActivityTable(activity);
+      renderStatusTable(summary);
+      renderTabs(summary);
+      const visible = contests.filter((contest) => (filter === "all" || (filter === "due" ? isDue(contest, now) : contest.status === filter)) && matches(contest));
+      if (visible.length) {
+        $("list").replaceChildren(...visible.map((contest) => row(contest, now)));
+      } else {
+        const upcoming = contests.filter((c) => c.status === "active" && c.next_at).map((c) => moment(c.next_at)).filter((t) => t > now).sort((a, b) => a - b)[0];
+        const message = filter === "due" && upcoming ? "Nothing to enter right now. Next entry " + relative(upcoming) + "." : contests.length ? "No contests match." : "No contests yet. The bot will add them as it finds them.";
+        $("list").replaceChildren(el("div", "empty", message));
+      }
+      $("footer").textContent = "Server time " + local(snapshot.generated_at) + " · refreshes every minute";
+      tick();
+    }
+
+    function tick() {
+      if (loadedAt) $("updated").textContent = "Updated " + relative(loadedAt);
+    }
+
+    let resizeFrame = 0;
+    new ResizeObserver(() => {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(() => { if (snapshot) renderChart(snapshot.activity || []); });
+    }).observe($("chart"));
+
+    $("login-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      token = $("token").value.trim().replace(/^bearer\s+/i, "");
+      if (!token) return;
+      localStorage.setItem(KEY, token);
+      $("login-error").textContent = "";
+      load();
+    });
+    $("search").addEventListener("input", (event) => { query = event.target.value.trim().toLowerCase(); render(); });
+    $("refresh").addEventListener("click", load);
+    $("signout").addEventListener("click", () => signOut());
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && token) load(); });
+    setInterval(() => { if (token && !document.hidden) load(); }, 60000);
+    setInterval(tick, 15000);
+    load();
+  </script>
+</body>
+</html>

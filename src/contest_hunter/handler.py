@@ -1,6 +1,7 @@
 import logging
 import os
 from datetime import datetime, timezone
+from pathlib import Path
 
 import boto3
 
@@ -18,7 +19,9 @@ _service = ContestService(
 )
 _app = App(
     {"/mcp": full_server(_service), "/mcp/lite": lite_server(_service)},
+    _service,
     CachedParameter(boto3.client("ssm"), os.environ["TOKEN_PARAM"], ttl_seconds=300),
+    (Path(__file__).parent / "static" / "state.html").read_text(encoding="utf-8"),
 )
 
 

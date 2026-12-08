@@ -4,7 +4,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Callable, Protocol
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-STATUSES = ("new", "following", "entered", "won", "lost", "expired", "skipped")
+STATUSES = ("inbox", "active", "awaiting", "won", "lost", "expired", "skipped")
 CLOSED = ("won", "lost", "expired", "skipped")
 FREQUENCIES = {
     "once": None,
@@ -19,6 +19,7 @@ TRACKING_PREFIXES = ("utm_", "fbclid", "gclid", "mc_", "igshid", "ref")
 MAX_BATCH = 50
 MAX_TEXT = 2000
 MAX_DUE_NOTES = 300
+ACTIVITY_DAYS = 30
 
 
 class ContestError(Exception):
@@ -39,6 +40,8 @@ class Repository(Protocol):
     def add_log(self, contest_id: str, at: str, entry: dict) -> None: ...
 
     def logs(self, contest_id: str, limit: int) -> list[dict]: ...
+
+    def events_since(self, at: str) -> list[dict]: ...
 
 
 def normalize_url(url: str) -> str:
@@ -131,6 +134,15 @@ def _rank(contest: dict) -> tuple:
     return -contest.get("priority", 3), deadline, -contest.get("value", 0)
 
 
+def _stats(items: list[dict]) -> dict:
+    return {
+        "total": len(items),
+        "by_status": dict(Counter(contest.get("status") for contest in items)),
+        "entries": sum(int(contest.get("entries", 0)) for contest in items),
+        "won": [_pick(contest, ("id", "title", "prize", "value")) for contest in items if contest.get("status") == "won"],
+    }
+
+
 class ContestService:
     def __init__(self, repository: Repository, clock: Callable[[], datetime]):
         self._repository = repository
@@ -156,13 +168,13 @@ class ContestService:
 
     def add_contest(self, url: str, title: str, **fields) -> dict:
         contest_id = make_id(url)
-        values = _validated({"status": "following", "frequency": "once", "priority": 3, **fields, "title": title})
+        values = _validated({"status": "active", "frequency": "once", "priority": 3, **fields, "title": title})
         if not values.get("title"):
             raise ContestError("title is required")
         now = iso(self._clock())
         contest = _compact({"id": contest_id, "url": url.strip(), **values, "entries": 0, "created_at": now, "updated_at": now})
         contest["entries"] = 0
-        if contest["status"] == "following":
+        if contest["status"] == "active":
             contest.setdefault("next_at", now)
         else:
             contest.pop("next_at", None)
@@ -219,7 +231,7 @@ class ContestService:
         now = self._clock()
         due, upcoming, expired = [], [], 0
         for contest in self._repository.all():
-            if contest.get("status") not in ("new", "following"):
+            if contest.get("status") not in ("inbox", "active"):
                 continue
             deadline = _deadline(contest)
             if deadline and deadline < now:
@@ -229,7 +241,7 @@ class ContestService:
                 self._repository.save(contest)
                 expired += 1
                 continue
-            if contest["status"] != "following":
+            if contest["status"] != "active":
                 continue
             next_at = contest.get("next_at")
             if next_at is None or parse_moment(next_at) <= now:
@@ -252,14 +264,14 @@ class ContestService:
         contest["entries"] = int(contest.get("entries", 0)) + 1
         contest["last_entry_at"] = iso(now)
         period = FREQUENCIES[contest.get("frequency", "once")]
-        following = parse_moment(next_at) if next_at else (now + period if period else None)
+        upcoming = parse_moment(next_at) if next_at else (now + period if period else None)
         deadline = _deadline(contest)
-        if final or following is None or (deadline and following > deadline):
-            contest["status"] = "entered"
+        if final or upcoming is None or (deadline and upcoming > deadline):
+            contest["status"] = "awaiting"
             contest.pop("next_at", None)
         else:
-            contest["status"] = "following"
-            contest["next_at"] = iso(following)
+            contest["status"] = "active"
+            contest["next_at"] = iso(upcoming)
         contest["updated_at"] = iso(now)
         self._repository.save(contest)
         self._log(contest_id, "entry", note)
@@ -270,7 +282,7 @@ class ContestService:
         contest = self._require(contest_id)
         now = iso(self._clock())
         contest["status"] = status
-        if status == "following":
+        if status == "active":
             contest.setdefault("next_at", now)
         else:
             contest.pop("next_at", None)
@@ -290,13 +302,29 @@ class ContestService:
         return {"id": contest_id, "deleted": True}
 
     def stats(self) -> dict:
-        items = self._repository.all()
-        return {
-            "total": len(items),
-            "by_status": dict(Counter(contest.get("status") for contest in items)),
-            "entries": sum(int(contest.get("entries", 0)) for contest in items),
-            "won": [_pick(contest, ("id", "title", "prize", "value")) for contest in items if contest.get("status") == "won"],
-        }
+        return _stats(self._repository.all())
+
+    def snapshot(self) -> dict:
+        now = self._clock()
+        items = sorted(self._repository.all(), key=_rank)
+        return {"generated_at": iso(now), "stats": _stats(items), "activity": self._activity(items, now), "contests": items}
+
+    def _activity(self, items: list[dict], now: datetime) -> list[dict]:
+        today = now.astimezone(timezone.utc).date()
+        days = [today - timedelta(days=offset) for offset in range(ACTIVITY_DAYS - 1, -1, -1)]
+        buckets = {day.isoformat(): {"date": day.isoformat(), "entries": 0, "found": 0, "won": 0} for day in days}
+        for contest in items:
+            bucket = buckets.get(str(contest.get("created_at", ""))[:10])
+            if bucket:
+                bucket["found"] += 1
+        since = datetime.combine(days[0], time.min, tzinfo=timezone.utc)
+        for event in self._repository.events_since(iso(since)):
+            bucket = buckets.get(str(event.get("at", ""))[:10])
+            if bucket and event.get("kind") == "entry":
+                bucket["entries"] += 1
+            elif bucket and event.get("kind") == "won":
+                bucket["won"] += 1
+        return list(buckets.values())
 
     def _require(self, contest_id: str) -> dict:
         contest = self._repository.get(contest_id) if isinstance(contest_id, str) else None

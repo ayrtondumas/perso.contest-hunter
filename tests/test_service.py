@@ -28,7 +28,7 @@ def test_normalize_url_rejects_non_http():
         normalize_url(url)
 
 
-def test_add_contest_defaults_to_following_and_due_now(service, repository):
+def test_add_contest_defaults_to_active_and_due_now(service, repository):
     # given
     url = URL
 
@@ -36,7 +36,7 @@ def test_add_contest_defaults_to_following_and_due_now(service, repository):
     result = service.add_contest(url, "Win a bike", prize="Bike", value=800)
 
     # then
-    assert result == {"id": make_id(URL), "duplicate": False, "status": "following", "next_at": "2026-12-08T12:00:00Z"}
+    assert result == {"id": make_id(URL), "duplicate": False, "status": "active", "next_at": "2026-12-08T12:00:00Z"}
     stored = repository.items[make_id(URL)]
     assert stored["entries"] == 0
     assert stored["frequency"] == "once"
@@ -51,15 +51,15 @@ def test_add_contest_is_idempotent(service):
     result = service.add_contest(URL + "/?utm_campaign=x", "Win a bike again")
 
     # then
-    assert result == {"id": make_id(URL), "duplicate": True, "status": "following"}
+    assert result == {"id": make_id(URL), "duplicate": True, "status": "active"}
 
 
-def test_add_contest_as_new_has_no_schedule(service, repository):
+def test_add_contest_in_inbox_has_no_schedule(service, repository):
     # given
     url = URL
 
     # when
-    result = service.add_contest(url, "Win a bike", status="new")
+    result = service.add_contest(url, "Win a bike", status="inbox")
 
     # then
     assert "next_at" not in result
@@ -87,7 +87,7 @@ def test_check_urls_reports_known_unknown_and_invalid(service):
     result = service.check_urls([URL, "https://other.com/x", "nope"])
 
     # then
-    assert result["results"][0] == {"url": URL, "known": True, "id": added["id"], "status": "following", "entries": 0, "next_at": "2026-12-08T12:00:00Z"}
+    assert result["results"][0] == {"url": URL, "known": True, "id": added["id"], "status": "active", "entries": 0, "next_at": "2026-12-08T12:00:00Z"}
     assert result["results"][1] == {"url": "https://other.com/x", "known": False}
     assert "error" in result["results"][2]
 
@@ -160,11 +160,11 @@ def test_record_entry_daily_reschedules(service, repository):
     result = service.record_entry(added["id"], note="done")
 
     # then
-    assert result == {"id": added["id"], "status": "following", "entries": 1, "next_at": "2026-12-09T12:00:00Z"}
+    assert result == {"id": added["id"], "status": "active", "entries": 1, "next_at": "2026-12-09T12:00:00Z"}
     assert repository.events[-1] == {"id": added["id"], "at": "2026-12-08T12:00:00Z", "kind": "entry", "note": "done"}
 
 
-def test_record_entry_once_marks_entered(service):
+def test_record_entry_once_marks_awaiting(service):
     # given
     added = service.add_contest(URL, "Once")
 
@@ -172,7 +172,7 @@ def test_record_entry_once_marks_entered(service):
     result = service.record_entry(added["id"])
 
     # then
-    assert result == {"id": added["id"], "status": "entered", "entries": 1}
+    assert result == {"id": added["id"], "status": "awaiting", "entries": 1}
 
 
 def test_record_entry_stops_when_next_entry_is_after_deadline(service):
@@ -183,7 +183,7 @@ def test_record_entry_stops_when_next_entry_is_after_deadline(service):
     result = service.record_entry(added["id"])
 
     # then
-    assert result["status"] == "entered"
+    assert result["status"] == "awaiting"
 
 
 def test_record_entry_honours_next_at_override(service):
@@ -219,13 +219,13 @@ def test_set_status_skipped_clears_schedule_and_logs(service, repository):
     assert repository.events[-1]["kind"] == "skipped"
 
 
-def test_set_status_following_schedules_now(service, clock):
+def test_set_status_active_schedules_now(service, clock):
     # given
-    added = service.add_contest(URL, "Later", status="new")
+    added = service.add_contest(URL, "Later", status="inbox")
     clock.now += timedelta(hours=1)
 
     # when
-    result = service.set_status(added["id"], "following")
+    result = service.set_status(added["id"], "active")
 
     # then
     assert result["next_at"] == "2026-12-08T13:00:00Z"
@@ -269,7 +269,7 @@ def test_list_contests_filters_by_status_and_query(service):
     service.set_status(skipped["id"], "skipped")
 
     # when
-    result = service.list_contests(status="following", query="win")
+    result = service.list_contests(status="active", query="win")
 
     # then
     assert result["total"] == 1
@@ -312,7 +312,42 @@ def test_stats(service):
     # then
     assert result == {
         "total": 2,
-        "by_status": {"won": 1, "following": 1},
+        "by_status": {"won": 1, "active": 1},
         "entries": 1,
         "won": [{"id": won["id"], "title": "Bike", "prize": "Bike", "value": 800}],
     }
+
+
+def test_snapshot_reports_daily_activity(service, clock):
+    # given
+    clock.now -= timedelta(days=1)
+    yesterday = service.add_contest("https://a.com/1", "Bike", frequency="daily")
+    service.record_entry(yesterday["id"])
+    clock.now += timedelta(days=1)
+    service.record_entry(yesterday["id"])
+    today = service.add_contest("https://a.com/2", "Car")
+    service.record_entry(today["id"])
+    service.set_status(today["id"], "won")
+
+    # when
+    activity = service.snapshot()["activity"]
+
+    # then
+    assert len(activity) == 30
+    assert activity[-1] == {"date": "2026-12-08", "entries": 2, "found": 1, "won": 1}
+    assert activity[-2] == {"date": "2026-12-07", "entries": 1, "found": 1, "won": 0}
+    assert activity[0]["date"] == "2026-11-09"
+
+
+def test_snapshot_ignores_activity_older_than_window(service, clock):
+    # given
+    clock.now -= timedelta(days=45)
+    old = service.add_contest("https://a.com/old", "Old")
+    service.record_entry(old["id"])
+    clock.now += timedelta(days=45)
+
+    # when
+    activity = service.snapshot()["activity"]
+
+    # then
+    assert sum(day["entries"] + day["found"] for day in activity) == 0

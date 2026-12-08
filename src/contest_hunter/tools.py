@@ -9,7 +9,7 @@ VERSION = "0.1.0"
 FULL_INSTRUCTIONS = (
     "Tracks online contests so you don't have to keep them in context. "
     "Loop: next_due -> enter each contest -> record_entry. "
-    "When you find contests: check_urls first, then add_contest for unknown ones (they default to following). "
+    "When you find contests: check_urls first, then add_contest for unknown ones (they start active). "
     "Use set_status for won/lost/skipped, update_contest to fix details, list_contests/get_contest to inspect. "
     "When nothing is due, sleep until wake_at. Times are UTC ISO-8601. Outputs are compact JSON."
 )
@@ -78,7 +78,7 @@ def full_server(service: ContestService) -> McpServer:
             "add_contest",
             "Track a contest. Idempotent: a known URL returns duplicate=true.",
             {"url": URL, "title": TITLE, "prize": PRIZE, "value": VALUE, "deadline": DEADLINE, "frequency": FREQUENCY,
-             "priority": PRIORITY, "status": STATUS | {"description": "Default following. Use new to triage later."},
+             "priority": PRIORITY, "status": STATUS | {"description": "Default active. Use inbox to decide later."},
              "source": SOURCE, "tags": TAGS, "notes": NOTES},
             ("url", "title"),
             lambda a: service.add_contest(a["url"], a["title"], **_only(a, add_fields)),
@@ -103,7 +103,7 @@ def full_server(service: ContestService) -> McpServer:
         ),
         _tool(
             "set_status",
-            "Change status: following (enter it), new (triage), skipped, entered (awaiting result), won, lost.",
+            "Change status: active (keep entering), inbox (decide later), awaiting (no more entries, waiting for the draw), won, lost, skipped.",
             {"id": ID, "status": STATUS, "note": NOTE},
             ("id", "status"),
             lambda a: service.set_status(a["id"], a["status"], a.get("note")),
@@ -202,7 +202,7 @@ def lite_server(service: ContestService) -> McpServer:
         ),
         _tool(
             "set_status",
-            "Set skipped, won, lost or following.",
+            "Set won, lost, skipped, awaiting or active.",
             {"id": ID, "status": STATUS, "note": NOTE},
             ("id", "status"),
             lambda a: service.set_status(a["id"], a["status"], a.get("note")),
