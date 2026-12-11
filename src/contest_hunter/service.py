@@ -4,21 +4,21 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Callable, Protocol
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-STATUSES = ("inbox", "active", "awaiting", "won", "lost", "expired", "skipped")
+STATUSES = ("inbox", "active", "needs_user", "awaiting", "won", "lost", "expired", "skipped")
 CLOSED = ("won", "lost", "expired", "skipped")
-FREQUENCIES = {
-    "once": None,
-    "daily": timedelta(days=1),
-    "weekly": timedelta(weeks=1),
-    "monthly": timedelta(days=30),
-}
-EDITABLE = ("title", "prize", "value", "priority", "frequency", "deadline", "next_at", "source", "tags", "notes")
-SUMMARY = ("id", "title", "url", "prize", "value", "deadline", "priority", "frequency", "entries", "next_at", "status")
-DUE = ("id", "title", "url", "prize", "deadline", "frequency", "entries", "notes")
-TRACKING_PREFIXES = ("utm_", "fbclid", "gclid", "mc_", "igshid", "ref")
+UNENTERED = ("inbox", "active", "needs_user")
+FREQUENCIES = {"once": None, "daily": 1, "weekly": 7, "monthly": 30}
+ENTRY_METHODS = ("web_form", "email", "social", "app", "sms", "phone", "postal", "other")
+EDITABLE = ("title", "prize", "value", "priority", "frequency", "entry_method", "deadline", "next_at", "source", "tags", "notes")
+SUMMARY = ("id", "title", "url", "prize", "value", "deadline", "priority", "frequency", "entry_method", "entries", "next_at", "status", "reason")
+DUE = ("id", "title", "url", "prize", "value", "priority", "status", "deadline", "frequency", "entry_method", "entries", "last_entry_at", "notes")
+TRACKING_PREFIXES = (
+    "utm_", "fbclid", "gclid", "dclid", "msclkid", "yclid", "ttclid", "twclid", "li_fat_id",
+    "mc_", "igshid", "_ga", "_gl", "mkt_tok", "hsa_", "ref",
+)
 MAX_BATCH = 50
 MAX_TEXT = 2000
-MAX_DUE_NOTES = 300
+MAX_DUE_NOTES = 160
 ACTIVITY_DAYS = 30
 
 
@@ -44,11 +44,22 @@ class Repository(Protocol):
     def events_since(self, at: str) -> list[dict]: ...
 
 
+def _normalize_mailto(url: str, query: str, address: str) -> str:
+    address = address.strip().lower()
+    if "@" not in address:
+        raise ContestError(f"invalid url: {url}")
+    subject = sorted((key.lower(), value.strip().lower()) for key, value in parse_qsl(query) if key.lower() == "subject")
+    return urlunsplit(("mailto", "", address, urlencode(subject), ""))
+
+
 def normalize_url(url: str) -> str:
     if not isinstance(url, str):
         raise ContestError(f"invalid url: {url}")
     parts = urlsplit(url.strip())
-    if parts.scheme.lower() not in ("http", "https") or not parts.netloc:
+    scheme = parts.scheme.lower()
+    if scheme == "mailto":
+        return _normalize_mailto(url, parts.query, parts.path)
+    if scheme not in ("http", "https") or not parts.netloc:
         raise ContestError(f"invalid url: {url}")
     query = sorted(
         (key, value)
@@ -77,9 +88,33 @@ def parse_moment(value: str, end_of_day: bool = False) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
+def _last_sunday(year: int, month: int) -> datetime:
+    last = date(year, month, 31)
+    return datetime.combine(last - timedelta(days=(last.weekday() + 1) % 7), time(1), tzinfo=timezone.utc)
+
+
+def _zurich_offset(moment: datetime) -> timedelta:
+    # EU daylight saving: CEST from 01:00 UTC on the last Sunday of March to 01:00 UTC on the last Sunday of October.
+    moment = moment.astimezone(timezone.utc)
+    summer = _last_sunday(moment.year, 3) <= moment < _last_sunday(moment.year, 10)
+    return timedelta(hours=2 if summer else 1)
+
+
+def next_reset(now: datetime, days: int) -> datetime:
+    local_day = (now + _zurich_offset(now)).date() + timedelta(days=days)
+    midnight = datetime.combine(local_day, time.min, tzinfo=timezone.utc)
+    return midnight - _zurich_offset(midnight - timedelta(hours=1))
+
+
 def _integer(value, name: str, low: int, high: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
         raise ContestError(f"{name} must be an integer between {low} and {high}")
+    return value
+
+
+def _number(value, name: str):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        raise ContestError(f"{name} must be a positive number")
     return value
 
 
@@ -91,11 +126,13 @@ def _check(key: str, value):
         case "frequency":
             if value not in FREQUENCIES:
                 raise ContestError(f"frequency must be one of: {', '.join(FREQUENCIES)}")
+        case "entry_method":
+            if value not in ENTRY_METHODS:
+                raise ContestError(f"entry_method must be one of: {', '.join(ENTRY_METHODS)}")
         case "priority":
             _integer(value, "priority", 1, 5)
         case "value":
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
-                raise ContestError("value must be a positive number")
+            _number(value, "value")
         case "deadline":
             moment = parse_moment(value, end_of_day=True)
             return value if len(value) == 10 else iso(moment)
@@ -131,7 +168,28 @@ def _deadline(contest: dict) -> datetime | None:
 
 def _rank(contest: dict) -> tuple:
     deadline = _deadline(contest) or datetime.max.replace(tzinfo=timezone.utc)
-    return -contest.get("priority", 3), deadline, -contest.get("value", 0)
+    return -contest.get("priority", 3), -contest.get("value", 0), deadline
+
+
+def _due_filter(frequency: str | None, min_value, entries_max, deadline_before: str | None) -> Callable[[dict], bool]:
+    if frequency is not None:
+        _check("frequency", frequency)
+    if min_value is not None:
+        _number(min_value, "min_value")
+    if entries_max is not None:
+        _integer(entries_max, "entries_max", 0, 100_000)
+    before = parse_moment(deadline_before, end_of_day=True) if deadline_before else None
+
+    def matches(contest: dict) -> bool:
+        deadline = _deadline(contest)
+        return (
+            (frequency is None or contest.get("frequency", "once") == frequency)
+            and (min_value is None or contest.get("value", 0) >= min_value)
+            and (entries_max is None or int(contest.get("entries", 0)) <= entries_max)
+            and (before is None or (deadline is not None and deadline <= before))
+        )
+
+    return matches
 
 
 def _stats(items: list[dict]) -> dict:
@@ -148,27 +206,39 @@ class ContestService:
         self._repository = repository
         self._clock = clock
 
-    def check_urls(self, urls: list[str]) -> dict:
+    def check_urls(self, urls: list[str], unknown_only: bool = True) -> dict:
         if not isinstance(urls, list) or not urls:
             raise ContestError("urls must be a non-empty list")
         if len(urls) > MAX_BATCH:
             raise ContestError(f"at most {MAX_BATCH} urls per call")
-        results = []
+        seen, unknown, known, invalid = set(), [], [], []
         for url in urls:
             try:
-                contest = self._repository.get(make_id(url))
-            except ContestError as error:
-                results.append({"url": url, "error": str(error)})
+                contest_id = make_id(url)
+            except ContestError:
+                invalid.append(url)
                 continue
+            if contest_id in seen:
+                continue
+            seen.add(contest_id)
+            contest = self._repository.get(contest_id)
             if contest is None:
-                results.append({"url": url, "known": False})
+                unknown.append(url)
             else:
-                results.append({"url": url, "known": True, **_pick(contest, ("id", "status", "entries", "next_at"))})
-        return {"results": results}
+                known.append({"url": url, **_pick(contest, ("id", "status", "entries", "next_at"))})
+        result = {"unknown": unknown, "known_count": len(known)}
+        if not unknown_only:
+            result["known"] = known
+        if invalid:
+            result["invalid"] = invalid
+        return result
 
     def add_contest(self, url: str, title: str, **fields) -> dict:
         contest_id = make_id(url)
-        values = _validated({"status": "active", "frequency": "once", "priority": 3, **fields, "title": title})
+        defaults = {"status": "active", "frequency": "once", "priority": 3}
+        if normalize_url(url).startswith("mailto:"):
+            defaults["entry_method"] = "email"
+        values = _validated({**defaults, **fields, "title": title})
         if not values.get("title"):
             raise ContestError("title is required")
         now = iso(self._clock())
@@ -226,12 +296,23 @@ class ContestService:
         items.sort(key=_rank)
         return {"total": len(items), "items": [_pick(contest, SUMMARY) for contest in items[offset : offset + limit]]}
 
-    def next_due(self, limit: int = 5) -> dict:
+    def next_due(
+        self,
+        limit: int = 5,
+        offset: int = 0,
+        frequency: str | None = None,
+        min_value=None,
+        entries_max: int | None = None,
+        deadline_before: str | None = None,
+        full_notes: bool = False,
+    ) -> dict:
         limit = _integer(limit, "limit", 1, 50)
+        offset = _integer(offset, "offset", 0, 100_000)
+        matches = _due_filter(frequency, min_value, entries_max, deadline_before)
         now = self._clock()
         due, upcoming, expired = [], [], 0
         for contest in self._repository.all():
-            if contest.get("status") not in ("inbox", "active"):
+            if contest.get("status") not in UNENTERED:
                 continue
             deadline = _deadline(contest)
             if deadline and deadline < now:
@@ -241,7 +322,7 @@ class ContestService:
                 self._repository.save(contest)
                 expired += 1
                 continue
-            if contest["status"] != "active":
+            if contest["status"] != "active" or not matches(contest):
                 continue
             next_at = contest.get("next_at")
             if next_at is None or parse_moment(next_at) <= now:
@@ -249,7 +330,8 @@ class ContestService:
             else:
                 upcoming.append(next_at)
         due.sort(key=_rank)
-        result = {"due": [self._due_summary(contest) for contest in due[:limit]], "remaining": max(0, len(due) - limit)}
+        page = due[offset : offset + limit]
+        result = {"due": [self._due_summary(contest, full_notes) for contest in page], "remaining": max(0, len(due) - offset - limit)}
         if upcoming:
             result["wake_at"] = min(upcoming)
         if expired:
@@ -263,8 +345,9 @@ class ContestService:
         now = self._clock()
         contest["entries"] = int(contest.get("entries", 0)) + 1
         contest["last_entry_at"] = iso(now)
-        period = FREQUENCIES[contest.get("frequency", "once")]
-        upcoming = parse_moment(next_at) if next_at else (now + period if period else None)
+        contest.pop("reason", None)
+        days = FREQUENCIES[contest.get("frequency", "once")]
+        upcoming = parse_moment(next_at) if next_at else (next_reset(now, days) if days else None)
         deadline = _deadline(contest)
         if final or upcoming is None or (deadline and upcoming > deadline):
             contest["status"] = "awaiting"
@@ -277,6 +360,9 @@ class ContestService:
         self._log(contest_id, "entry", note)
         return _pick(contest, ("id", "status", "entries", "next_at"))
 
+    def record_entries(self, entries: list[dict]) -> dict:
+        return self._each(entries, ("note", "next_at", "final"), (), self.record_entry)
+
     def set_status(self, contest_id: str, status: str, note: str | None = None) -> dict:
         _check("status", status)
         contest = self._require(contest_id)
@@ -286,10 +372,18 @@ class ContestService:
             contest.setdefault("next_at", now)
         else:
             contest.pop("next_at", None)
+        reason = _check("reason", note) if status == "needs_user" and note else None
+        if reason:
+            contest["reason"] = reason
+        else:
+            contest.pop("reason", None)
         contest["updated_at"] = now
         self._repository.save(contest)
         self._log(contest_id, status, note)
-        return _pick(contest, ("id", "status", "next_at"))
+        return _pick(contest, ("id", "status", "next_at", "reason"))
+
+    def set_statuses(self, items: list[dict]) -> dict:
+        return self._each(items, ("status", "note"), ("status",), self.set_status)
 
     def log_event(self, contest_id: str, message: str) -> dict:
         self._require(contest_id)
@@ -326,16 +420,45 @@ class ContestService:
                 bucket["won"] += 1
         return list(buckets.values())
 
+    def _each(self, items: list[dict], fields: tuple[str, ...], required: tuple[str, ...], action: Callable[..., dict]) -> dict:
+        if not isinstance(items, list) or not items:
+            raise ContestError("items must be a non-empty list")
+        if len(items) > MAX_BATCH:
+            raise ContestError(f"at most {MAX_BATCH} items per call")
+        results = []
+        for item in items:
+            contest_id = item.get("id") if isinstance(item, dict) else None
+            try:
+                results.append(action(contest_id, **self._item_fields(item, fields, required)))
+            except ContestError as error:
+                results.append(_compact({"id": contest_id, "error": str(error)}))
+        failed = sum("error" in result for result in results)
+        return {"ok": len(results) - failed, "failed": failed, "results": results}
+
+    @staticmethod
+    def _item_fields(item, fields: tuple[str, ...], required: tuple[str, ...]) -> dict:
+        if not isinstance(item, dict) or not item.get("id"):
+            raise ContestError("each item must be an object with an id")
+        unknown = set(item) - {"id", *fields}
+        if unknown:
+            raise ContestError(f"unknown field(s): {', '.join(sorted(unknown))}")
+        missing = [key for key in required if item.get(key) in (None, "")]
+        if missing:
+            raise ContestError(f"missing field(s): {', '.join(missing)}")
+        return {key: item[key] for key in fields if key in item}
+
     def _require(self, contest_id: str) -> dict:
         contest = self._repository.get(contest_id) if isinstance(contest_id, str) else None
         if contest is None:
             raise ContestError(f"unknown contest: {contest_id}")
         return contest
 
-    def _due_summary(self, contest: dict) -> dict:
+    @staticmethod
+    def _due_summary(contest: dict, full_notes: bool) -> dict:
         summary = _pick(contest, DUE)
-        if "notes" in summary:
-            summary["notes"] = summary["notes"][:MAX_DUE_NOTES]
+        notes = summary.get("notes")
+        if notes and not full_notes and len(notes) > MAX_DUE_NOTES:
+            summary["notes"] = notes[:MAX_DUE_NOTES].rstrip() + "…"
         return summary
 
     def _log(self, contest_id: str, kind: str, note: str | None) -> None:

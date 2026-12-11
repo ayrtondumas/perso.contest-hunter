@@ -13,7 +13,6 @@
       --card: #fcfaf7; --line: rgba(29, 26, 23, 0.12); --hover: rgba(29, 26, 23, 0.04);
       --series-1: #257de0; --series-2: #f47230;
       --grid: #ebe6df; --axis: #c9c2b8; --wash: rgba(29, 26, 23, 0.05);
-      --meter: #257de0; --meter-track: #cce3fd;
       --blue: #2370cd; --green: #1f8a4c; --amber: #a86f00; --grey: #8a8178;
     }
     @media (prefers-color-scheme: dark) {
@@ -23,13 +22,12 @@
         --card: #1e1b19; --line: rgba(243, 236, 227, 0.12); --hover: rgba(243, 236, 227, 0.05);
         --series-1: #338ced; --series-2: #e76624;
         --grid: #2e2a27; --axis: #4a4541; --wash: rgba(243, 236, 227, 0.06);
-        --meter: #338ced; --meter-track: #0e3d7e;
         --blue: #6fa0ff; --green: #4ccf86; --amber: #f2b134; --grey: #8f877e;
       }
     }
     * { box-sizing: border-box; margin: 0; }
     body { background: var(--bg); color: var(--ink); font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
-    .wrap { width: min(1140px, 100% - 2rem); margin-inline: auto; }
+    .wrap { width: min(1180px, 100% - 2rem); margin-inline: auto; }
     header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; padding: 1.5rem 0; }
     .mark { display: flex; align-items: center; gap: 0.6rem; font-weight: 650; letter-spacing: -0.02em; color: inherit; text-decoration: none; }
     .mark i { width: 26px; height: 26px; border-radius: 8px; background: var(--accent); color: #fff; display: grid; place-items: center; font: italic 19px Georgia, serif; }
@@ -38,20 +36,51 @@
     button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 0.35rem 0.9rem; cursor: pointer; }
     button:hover { border-color: var(--accent); }
     button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    h1 { font-family: ui-serif, "New York", Georgia, serif; font-weight: 400; font-size: clamp(2.2rem, 6vw, 3.4rem); letter-spacing: -0.03em; line-height: 1; margin: 1rem 0 1.75rem; }
+    h1 { font-family: ui-serif, "New York", Georgia, serif; font-weight: 400; font-size: clamp(2.2rem, 6vw, 3.4rem); letter-spacing: -0.03em; line-height: 1.05; margin: 1rem 0 0.5rem; }
     h1 em { color: var(--accent); }
     h2 { font-size: 1rem; font-weight: 600; }
+    .lede { color: var(--muted); margin-bottom: 1.5rem; font-variant-numeric: tabular-nums; }
+    .lede b { color: var(--ink); font-weight: 600; }
     .sub { color: var(--muted); font-size: 0.85rem; }
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 1.1rem 1.25rem; }
-    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
-    .stat b { display: block; font-size: 1.7rem; font-weight: 600; letter-spacing: -0.02em; }
-    .stat span { color: var(--muted); font-size: 0.85rem; }
-    .stat.hot b { color: var(--accent); }
-    .panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1.75rem; align-items: start; }
-    .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 0.75rem; }
+    .panel-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem 1rem; margin-bottom: 0.75rem; }
     .legend { display: flex; gap: 1rem; color: var(--muted); font-size: 0.82rem; flex-wrap: wrap; }
     .legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
     .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .flowline { width: 22px; height: 0; border-top: 2px dashed var(--muted); display: inline-block; }
+
+    .flow-card { margin-bottom: 1rem; }
+    #flow svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .edge path { fill: none; stroke: var(--axis); stroke-width: 1.6; }
+    .edge.live path { stroke: var(--muted); stroke-dasharray: 5 7; animation: flow 1.1s linear infinite; }
+    .edge .tag-bg { fill: var(--card); }
+    .edge text { fill: var(--muted); font-size: 11.5px; }
+    .arrow { fill: var(--axis); }
+    .arrow-live { fill: var(--muted); }
+    @keyframes flow { to { stroke-dashoffset: -12; } }
+    @keyframes breathe { 50% { opacity: 0.35; } }
+    .node { cursor: pointer; outline: none; }
+    .node .box { fill: var(--card); stroke: var(--line); stroke-width: 1.2; transition: stroke 0.15s, fill 0.15s; }
+    .node:hover .box { stroke: var(--axis); fill: color-mix(in srgb, var(--ink) 3%, var(--card)); }
+    .node:focus-visible .box { stroke: var(--accent); stroke-width: 2; }
+    .node.selected .box { stroke: var(--ink); stroke-width: 2; }
+    .node.hot .box { fill: color-mix(in srgb, var(--accent) 9%, var(--card)); stroke: color-mix(in srgb, var(--accent) 55%, transparent); }
+    .node.hot.selected .box { stroke: var(--accent); stroke-width: 2.4; }
+    .node.empty { opacity: 0.5; }
+    .node .label { fill: var(--ink); font-size: 13px; font-weight: 600; }
+    .node .count { fill: var(--ink); font-size: 30px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .node.small .count { font-size: 17px; }
+    .node .sub { fill: var(--muted); font-size: 12px; }
+    .node .pulse { animation: breathe 1.6s ease-in-out infinite; }
+    .t-accent { --tone: var(--accent); } .t-blue { --tone: var(--blue); } .t-amber { --tone: var(--amber); }
+    .t-green { --tone: var(--green); } .t-grey { --tone: var(--grey); }
+    .node .dot { fill: var(--tone); }
+    .node.hot .count, .node.t-green:not(.empty) .count { fill: var(--tone); }
+    @media (prefers-reduced-motion: reduce) {
+      .edge.live path, .node .pulse { animation: none; }
+    }
+
+    .chart-card { margin-bottom: 1.75rem; }
     .chart { position: relative; width: 100%; }
     .chart svg { display: block; overflow: visible; }
     .chart .grid { stroke: var(--grid); stroke-width: 1; }
@@ -77,15 +106,7 @@
     th, td { text-align: left; padding: 0.4rem 0.5rem; border-top: 1px solid var(--line); vertical-align: middle; }
     thead th { color: var(--muted); font-weight: 500; font-size: 0.78rem; border-top: 0; }
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    tr.group th { color: var(--ink); font-weight: 600; background: var(--hover); }
-    tr.group th.num { font-variant-numeric: tabular-nums; }
-    tr.status { cursor: pointer; }
-    tr.status:hover td { background: var(--hover); }
-    tr.status.zero td { opacity: 0.5; }
-    .hint { display: block; color: var(--muted); font-size: 0.76rem; white-space: nowrap; }
-    #status-table { overflow-x: auto; }
-    .meter { width: 100%; min-width: 60px; height: 8px; border-radius: 999px; background: var(--meter-track); overflow: hidden; }
-    .meter i { display: block; height: 100%; border-radius: 999px; background: var(--meter); }
+
     .toolbar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
     .tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .tabs button { font-size: 0.85rem; }
@@ -103,9 +124,8 @@
     .title a:hover { color: var(--accent); text-decoration: underline; }
     .meta { color: var(--muted); font-size: 0.85rem; margin-top: 0.15rem; overflow-wrap: anywhere; }
     .side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; font-size: 0.82rem; color: var(--muted); text-align: right; white-space: nowrap; }
-    .pill { font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.6rem; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
-    .s-active { color: var(--blue); } .s-inbox { color: var(--grey); } .s-awaiting { color: var(--amber); }
-    .s-won { color: var(--green); } .s-lost, .s-expired, .s-skipped { color: var(--grey); opacity: 0.85; }
+    .pill { font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.6rem; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; color: var(--tone); }
+    .pill.t-grey { opacity: 0.85; }
     .due { color: var(--accent); font-weight: 600; }
     .prio { letter-spacing: 1px; color: var(--accent); }
     .details { display: none; padding: 0 1.1rem 1rem; color: var(--muted); font-size: 0.88rem; }
@@ -127,15 +147,11 @@
     .error { color: var(--accent); margin-top: 0.75rem; min-height: 1.2em; font-size: 0.88rem; }
     footer { color: var(--muted); font-size: 0.8rem; padding: 2rem 0; }
     [hidden] { display: none !important; }
-    @media (max-width: 860px) {
-      .panels { grid-template-columns: minmax(0, 1fr); }
-    }
     @media (max-width: 640px) {
       .summary { grid-template-columns: 1fr; }
       .side { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; }
       .row.open .details { grid-template-columns: 1fr; }
       input { min-width: 0; width: 100%; }
-      .col-value { display: none; }
     }
   </style>
 </head>
@@ -161,37 +177,20 @@
     </section>
 
     <main id="app" hidden>
-      <h1>The <em>hunt</em>, at a glance.</h1>
-      <section class="stats" id="stats"></section>
+      <h1 id="headline"></h1>
+      <p class="lede" id="lede"></p>
 
-      <section class="panels">
-        <figure class="card">
-          <div class="panel-head">
-            <div>
-              <h2>Activity</h2>
-              <div class="sub">Per day, last 30 days (UTC)</div>
-            </div>
-            <div class="legend">
-              <span><i class="swatch" style="background: var(--series-1)"></i>Entries sent</span>
-              <span><i class="swatch" style="background: var(--series-2)"></i>Contests found</span>
-            </div>
+      <section class="card flow-card">
+        <div class="panel-head">
+          <div>
+            <h2>Where every contest stands</h2>
+            <div class="sub">Each box is a stage of a contest's life. Click one to list its contests.</div>
           </div>
-          <div class="chart" id="chart"></div>
-          <details class="table-view">
-            <summary>Table view</summary>
-            <div id="activity-table"></div>
-          </details>
-        </figure>
-
-        <section class="card">
-          <div class="panel-head">
-            <div>
-              <h2>By status</h2>
-              <div class="sub">Click a status to filter the list</div>
-            </div>
+          <div class="legend">
+            <span><i class="flowline"></i>contests moving along this path</span>
           </div>
-          <div id="status-table"></div>
-        </section>
+        </div>
+        <div id="flow"></div>
       </section>
 
       <section class="toolbar">
@@ -199,6 +198,24 @@
         <input id="search" type="search" placeholder="Search title, prize, notes…">
       </section>
       <section class="list" id="list"></section>
+
+      <figure class="card chart-card" style="margin-top: 1.75rem">
+        <div class="panel-head">
+          <div>
+            <h2>Activity</h2>
+            <div class="sub">Per day, last 30 days (UTC)</div>
+          </div>
+          <div class="legend">
+            <span><i class="swatch" style="background: var(--series-1)"></i>Entries sent</span>
+            <span><i class="swatch" style="background: var(--series-2)"></i>Contests found</span>
+          </div>
+        </div>
+        <div class="chart" id="chart"></div>
+        <details class="table-view">
+          <summary>Table view</summary>
+          <div id="activity-table"></div>
+        </details>
+      </figure>
       <footer id="footer"></footer>
     </main>
   </div>
@@ -207,12 +224,53 @@
     "use strict";
     const KEY = "contest-hunter-token";
     const SVG = "http://www.w3.org/2000/svg";
-    const STATUSES = ["active", "inbox", "awaiting", "won", "lost", "skipped", "expired"];
-    const GROUPS = [["In progress", ["inbox", "active", "awaiting"]], ["Cleared", ["won", "lost", "skipped", "expired"]]];
-    const LABELS = { inbox: "Inbox", active: "Active", awaiting: "Awaiting draw", won: "Won", lost: "Lost", skipped: "Skipped", expired: "Expired" };
-    const HINTS = {
-      inbox: "Found, not decided yet", active: "Still entering", awaiting: "Done entering, waiting for the draw",
-      won: "Prize won", lost: "Draw done, not won", skipped: "Deliberately ignored", expired: "Closed before it was entered",
+    const STAGES = {
+      to_enter: { label: "To enter", tone: "accent" },
+      needs_user: { label: "Needs you", tone: "accent" },
+      found: { label: "Found", tone: "grey" },
+      recurring: { label: "Recurring", tone: "blue" },
+      waiting: { label: "Waiting for draw", tone: "amber" },
+      won: { label: "Won", tone: "green" },
+      lost: { label: "Lost", tone: "grey" },
+      skipped: { label: "Skipped", tone: "grey" },
+      expired: { label: "Expired", tone: "grey" },
+    };
+    const KINDS = {
+      entry: "Entered", note: "Note", inbox: "Moved to found", active: "Back in the queue", needs_user: "Needs you",
+      awaiting: "Waiting for draw", won: "Won", lost: "Lost", skipped: "Skipped", expired: "Expired",
+    };
+    const EDGE_LABELS = {
+      "found>to_enter": "pick", "found>skipped": "skip", "to_enter>recurring": "repeats", "recurring>to_enter": "reset 00:00",
+      "to_enter>waiting": "once", "to_enter>needs_user": "captcha · SMS · QR", "needs_user>waiting": "you enter",
+      "recurring>waiting": "last entry", "waiting>won": "won", "waiting>lost": "lost", "to_enter>expired": "deadline",
+    };
+    const WIDE = {
+      width: 1130, height: 420, labels: true,
+      nodes: {
+        found: [20, 170, 190, 92], to_enter: [320, 170, 190, 92], recurring: [620, 20, 190, 92], waiting: [620, 170, 190, 92],
+        needs_user: [620, 320, 190, 92], won: [920, 95, 190, 92], lost: [920, 245, 190, 92],
+        skipped: [20, 344, 190, 52], expired: [320, 344, 190, 52],
+      },
+      edges: [
+        ["found", "to_enter", "right", "left"], ["found", "skipped", "bottom", "top"],
+        ["to_enter", "recurring", "right", "left"], ["recurring", "to_enter", "top", "top", 45],
+        ["to_enter", "waiting", "right", "left"], ["to_enter", "needs_user", "right", "left"],
+        ["to_enter", "expired", "bottom", "top"], ["recurring", "waiting", "bottom", "top"],
+        ["needs_user", "waiting", "top", "bottom"], ["waiting", "won", "right", "left"], ["waiting", "lost", "right", "left"],
+      ],
+    };
+    const TALL = {
+      width: 380, height: 760, labels: false,
+      nodes: {
+        found: [105, 10, 170, 84], to_enter: [105, 140, 170, 84], recurring: [15, 280, 170, 84], needs_user: [195, 280, 170, 84],
+        waiting: [105, 420, 170, 84], won: [15, 560, 170, 84], lost: [195, 560, 170, 84],
+        skipped: [15, 690, 170, 50], expired: [195, 690, 170, 50],
+      },
+      edges: [
+        ["found", "to_enter", "bottom", "top"], ["to_enter", "recurring", "bottom", "top"], ["to_enter", "needs_user", "bottom", "top"],
+        ["to_enter", "waiting", "bottom", "top"], ["recurring", "waiting", "bottom", "top"], ["needs_user", "waiting", "bottom", "top"],
+        ["waiting", "won", "bottom", "top"], ["waiting", "lost", "bottom", "top"],
+      ],
     };
     const $ = (id) => document.getElementById(id);
     let token = localStorage.getItem(KEY);
@@ -229,16 +287,17 @@
       return node;
     }
 
-    function svg(tag, attributes) {
+    function svg(tag, attributes, text) {
       const node = document.createElementNS(SVG, tag);
       for (const [name, value] of Object.entries(attributes || {})) node.setAttribute(name, String(value));
+      if (text !== undefined) node.textContent = String(text);
       return node;
     }
 
     function safeUrl(value) {
       try {
         const url = new URL(value);
-        return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+        return ["http:", "https:", "mailto:"].includes(url.protocol) ? url.href : null;
       } catch {
         return null;
       }
@@ -272,15 +331,30 @@
       return new Date(date + "T12:00:00Z").toLocaleDateString(undefined, long ? { weekday: "short", month: "short", day: "numeric" } : { month: "short", day: "numeric" });
     }
 
-    function isDue(contest, now) {
-      if (contest.status !== "active") return false;
-      const deadline = moment(contest.deadline, true);
-      if (deadline !== null && deadline < now) return false;
-      return !contest.next_at || moment(contest.next_at) <= now;
-    }
-
     function money(value) {
       return typeof value === "number" && value > 0 ? "$" + value.toLocaleString(undefined, { maximumFractionDigits: 0 }) : null;
+    }
+
+    function clip(text, size) {
+      return text.length > size ? text.slice(0, size - 1).trimEnd() + "…" : text;
+    }
+
+    function plural(count, word, many) {
+      return `${count.toLocaleString()} ${count === 1 ? word : many || word + "s"}`;
+    }
+
+    function stageOf(contest, now) {
+      const deadline = moment(contest.deadline, true);
+      const closed = deadline !== null && deadline < now;
+      switch (contest.status) {
+        case "inbox": return closed ? "expired" : "found";
+        case "active":
+          if (closed) return "expired";
+          return !contest.next_at || moment(contest.next_at) <= now ? "to_enter" : "recurring";
+        case "needs_user": return closed ? "expired" : "needs_user";
+        case "awaiting": return "waiting";
+        default: return STAGES[contest.status] ? contest.status : "found";
+      }
     }
 
     async function api(path) {
@@ -320,32 +394,145 @@
     }
 
     function summarize(contests, now) {
-      const result = { all: contests.length, due: 0 };
-      for (const status of STATUSES) result[status] = { count: 0, entries: 0, value: 0 };
+      const result = { all: contests.length };
+      for (const key of Object.keys(STAGES)) result[key] = { count: 0, value: 0, next: null, reasons: [] };
       for (const contest of contests) {
-        const bucket = result[contest.status] || (result[contest.status] = { count: 0, entries: 0, value: 0 });
+        const bucket = result[stageOf(contest, now)];
         bucket.count += 1;
-        bucket.entries += contest.entries || 0;
         bucket.value += typeof contest.value === "number" ? contest.value : 0;
-        if (isDue(contest, now)) result.due += 1;
+        const next = moment(contest.next_at);
+        if (next !== null && next > now && (bucket.next === null || next < bucket.next)) bucket.next = next;
+        if (contest.reason) bucket.reasons.push(contest.reason);
       }
       return result;
     }
 
-    function renderStats(stats, summary) {
-      const cards = [
-        ["To enter", summary.due, summary.due > 0],
-        ["Active", summary.active.count],
-        ["Awaiting draw", summary.awaiting.count],
-        ["Won", summary.won.count, summary.won.count > 0],
-        ["Entries sent", stats.entries],
-        ["Tracked", stats.total],
-      ];
-      $("stats").replaceChildren(...cards.map(([label, value, hot]) => {
-        const card = el("div", "card stat" + (hot ? " hot" : ""));
-        card.append(el("b", null, (value ?? 0).toLocaleString()), el("span", null, label));
-        return card;
-      }));
+    function stageNote(key, bucket, summary) {
+      const value = money(bucket.value);
+      switch (key) {
+        case "found": return bucket.count ? "to review" : "nothing new";
+        case "to_enter":
+          if (bucket.count) return "due now" + (value ? " · " + value : "");
+          return summary.recurring.next ? "next due " + relative(summary.recurring.next) : "nothing due";
+        case "recurring": return bucket.next ? "next reset " + relative(bucket.next) : "none scheduled";
+        case "needs_user": return bucket.reasons[0] || (bucket.count ? "needs a human" : "nothing blocked");
+        case "waiting": return value ? value + " in play" : bucket.count ? "results pending" : "no draws pending";
+        case "won": return value ? value + " won" : bucket.count ? "prizes won" : "not yet";
+        case "lost": return "draws not won";
+        case "skipped": return "ignored on purpose";
+        case "expired": return "closed before entry";
+        default: return "";
+      }
+    }
+
+    function renderHeadline(summary, stats) {
+      const due = summary.to_enter.count;
+      const blocked = summary.needs_user.count;
+      const headline = $("headline");
+      headline.replaceChildren();
+      if (due) headline.append(el("em", null, due.toLocaleString()), document.createTextNode(due === 1 ? " contest to enter now." : " contests to enter now."));
+      else if (blocked) headline.append(el("em", null, blocked.toLocaleString()), document.createTextNode(blocked === 1 ? " contest needs you." : " contests need you."));
+      else {
+        headline.append(document.createTextNode("All caught "), el("em", null, "up."));
+      }
+      const parts = [];
+      if (due && blocked) parts.push([plural(blocked, "contest"), " blocked on you"]);
+      if (!due && summary.recurring.next) parts.push(["Next entry ", relative(summary.recurring.next)]);
+      parts.push([plural(summary.recurring.count, "recurring contest"), ""]);
+      parts.push([plural(summary.waiting.count, "draw"), " pending"]);
+      parts.push([plural(stats.entries || 0, "entry", "entries"), " sent"]);
+      if (summary.won.count) parts.push([plural(summary.won.count, "prize"), " won" + (money(summary.won.value) ? ` (${money(summary.won.value)})` : "")]);
+      $("lede").replaceChildren(...parts.flatMap(([strong, rest], index) => [
+        ...(index ? [document.createTextNode(" · ")] : []), el("b", null, strong), document.createTextNode(rest),
+      ]));
+    }
+
+    function anchor(rect, side) {
+      const [x, y, w, h] = rect;
+      return { left: [x, y + h / 2, -1, 0], right: [x + w, y + h / 2, 1, 0], top: [x + w / 2, y, 0, -1], bottom: [x + w / 2, y + h, 0, 1] }[side];
+    }
+
+    function bezierPoint(p0, p1, p2, p3, t) {
+      const u = 1 - t;
+      return [0, 1].map((i) => u * u * u * p0[i] + 3 * u * u * t * p1[i] + 3 * u * t * t * p2[i] + t * t * t * p3[i]);
+    }
+
+    function edge(layout, summary, [from, to, out, into, reach]) {
+      const [sx, sy, sdx, sdy] = anchor(layout.nodes[from], out);
+      const [ex, ey, edx, edy] = anchor(layout.nodes[to], into);
+      const pull = reach || Math.max(28, Math.hypot(ex - sx, ey - sy) * 0.4);
+      const p0 = [sx, sy], p1 = [sx + sdx * pull, sy + sdy * pull], p2 = [ex + edx * pull, ey + edy * pull], p3 = [ex - edx * 2, ey - edy * 2];
+      const live = summary[from].count > 0;
+      const group = svg("g", { class: "edge" + (live ? " live" : "") });
+      const name = EDGE_LABELS[`${from}>${to}`];
+      group.append(svg("path", { d: `M${p0}C${p1} ${p2} ${p3}`, "marker-end": `url(#${live ? "arrow-live" : "arrow"})` }));
+      if (name) group.append(svg("title", null, `${STAGES[from].label} → ${STAGES[to].label}: ${name}`));
+      if (name && layout.labels) {
+        const [mx, my] = bezierPoint(p0, p1, p2, p3, 0.5);
+        const width = name.length * 6.3 + 10;
+        group.append(svg("rect", { class: "tag-bg", x: mx - width / 2, y: my - 9, width, height: 18, rx: 9 }), svg("text", { x: mx, y: my + 4, "text-anchor": "middle" }, name));
+      }
+      return group;
+    }
+
+    function node(layout, summary, key) {
+      const [x, y, w, h] = layout.nodes[key];
+      const stage = STAGES[key];
+      const bucket = summary[key];
+      const small = h < 70;
+      const hot = (key === "to_enter" || key === "needs_user") && bucket.count > 0;
+      const classes = ["node", "t-" + stage.tone, small ? "small" : "", hot ? "hot" : "", bucket.count ? "" : "empty", filter === key ? "selected" : ""];
+      const note = stageNote(key, bucket, summary);
+      const group = svg("g", {
+        class: classes.filter(Boolean).join(" "), tabindex: 0, role: "button", "aria-pressed": String(filter === key),
+        "aria-label": `${stage.label}: ${plural(bucket.count, "contest")}, ${note}`,
+      });
+      group.append(svg("rect", { class: "box", x, y, width: w, height: h, rx: small ? 14 : 18 }));
+      const dotY = small ? y + h / 2 : y + 22;
+      group.append(svg("circle", { class: "dot" + (hot ? " pulse" : ""), cx: x + 18, cy: dotY, r: 4.5 }));
+      if (small) {
+        group.append(
+          svg("text", { class: "label", x: x + 30, y: dotY + 4.5 }, stage.label),
+          svg("text", { class: "count", x: x + w - 16, y: dotY + 6, "text-anchor": "end" }, bucket.count.toLocaleString()),
+        );
+      } else {
+        const scale = h / 92;
+        group.append(
+          svg("text", { class: "label", x: x + 30, y: dotY + 4.5 }, stage.label),
+          svg("text", { class: "count", x: x + 16, y: y + 62 * scale }, bucket.count.toLocaleString()),
+          svg("text", { class: "sub", x: x + 16, y: y + 81 * scale }, clip(note, Math.floor((w - 28) / 6.6))),
+        );
+      }
+      const choose = () => {
+        filter = filter === key ? "all" : key;
+        render();
+      };
+      group.addEventListener("click", choose);
+      group.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          choose();
+        }
+      });
+      return group;
+    }
+
+    function renderFlow(summary) {
+      const box = $("flow");
+      const layout = box.clientWidth < 720 ? TALL : WIDE;
+      const root = svg("svg", { viewBox: `0 0 ${layout.width} ${layout.height}`, role: "group", "aria-label": "Contest lifecycle" });
+      const defs = svg("defs");
+      for (const id of ["arrow", "arrow-live"]) {
+        const marker = svg("marker", { id, viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
+        marker.append(svg("path", { d: "M0,1 L9,5 L0,9 Z", class: id }));
+        defs.append(marker);
+      }
+      root.append(defs);
+      for (const spec of layout.edges) root.append(edge(layout, summary, spec));
+      for (const key of Object.keys(layout.nodes)) root.append(node(layout, summary, key));
+      const focused = document.activeElement && box.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label")?.split(":")[0] : null;
+      box.replaceChildren(root);
+      if (focused) [...root.querySelectorAll(".node")].find((item) => item.getAttribute("aria-label").startsWith(focused + ":"))?.focus();
     }
 
     function niceStep(max) {
@@ -371,7 +558,7 @@
     function renderChart(activity) {
       const box = $("chart");
       const width = Math.max(280, Math.floor(box.clientWidth));
-      const height = 300;
+      const height = 220;
       const margin = { top: 10, right: 6, bottom: 24, left: 30 };
       const plotWidth = width - margin.left - margin.right;
       const plotHeight = height - margin.top - margin.bottom;
@@ -384,12 +571,10 @@
       for (let i = 0; i <= 4; i += 1) {
         const y = base - (i / 4) * plotHeight;
         root.append(svg("line", { x1: margin.left, x2: width - margin.right, y1: y, y2: y, class: i === 0 ? "axis" : "grid" }));
-        const tick = svg("text", { x: margin.left - 8, y: y + 4, "text-anchor": "end", class: "tick" });
-        tick.textContent = (i * step).toLocaleString();
-        root.append(tick);
+        root.append(svg("text", { x: margin.left - 8, y: y + 4, "text-anchor": "end", class: "tick" }, (i * step).toLocaleString()));
       }
 
-      const band = plotWidth / activity.length;
+      const band = plotWidth / Math.max(1, activity.length);
       const barWidth = Math.max(2, Math.min(24, (band - 6) / 2));
       const tip = el("div", "tip");
       tip.hidden = true;
@@ -408,9 +593,7 @@
           group.append(svg("path", { d: column(x, base - barHeight, barWidth, barHeight), class: className }));
         });
         if ((last - index) % 7 === 0) {
-          const text = svg("text", { x: center, y: height - 6, "text-anchor": "middle", class: "tick" });
-          text.textContent = dayLabel(day.date, false);
-          group.append(text);
+          group.append(svg("text", { x: center, y: height - 6, "text-anchor": "middle", class: "tick" }, dayLabel(day.date, false)));
         }
         const show = () => {
           tip.replaceChildren(el("div", "date", dayLabel(day.date, true)), tooltipLine("--series-1", day.entries, "entries sent"), tooltipLine("--series-2", day.found, "contests found"));
@@ -428,9 +611,7 @@
       });
 
       if (max === 0) {
-        const note = svg("text", { x: margin.left + plotWidth / 2, y: margin.top + plotHeight / 2, "text-anchor": "middle", class: "empty-note" });
-        note.textContent = "No activity yet. Bars appear as the bot finds and enters contests.";
-        root.append(note);
+        root.append(svg("text", { x: margin.left + plotWidth / 2, y: margin.top + plotHeight / 2, "text-anchor": "middle", class: "empty-note" }, "No activity yet. Bars appear as the bot finds and enters contests."));
       }
       box.replaceChildren(root, tip);
     }
@@ -456,56 +637,9 @@
       $("activity-table").replaceChildren(table);
     }
 
-    function meter(share) {
-      const track = el("div", "meter");
-      track.setAttribute("role", "img");
-      track.setAttribute("aria-label", Math.round(share * 100) + "% of all contests");
-      const fill = el("i");
-      fill.style.width = (share * 100).toFixed(1) + "%";
-      track.append(fill);
-      return track;
-    }
-
-    function renderStatusTable(summary) {
-      const total = Math.max(1, summary.all);
-      const table = el("table");
-      const head = el("tr");
-      head.append(el("th", null, "Status"), el("th", "num", "Contests"), el("th", null, "Share"), el("th", "num", "Entries"), el("th", "num col-value", "Prize value"));
-      const thead = el("thead");
-      thead.append(head);
-      const body = el("tbody");
-      for (const [name, statuses] of GROUPS) {
-        const totals = statuses.reduce((sum, status) => ({
-          count: sum.count + summary[status].count, entries: sum.entries + summary[status].entries, value: sum.value + summary[status].value,
-        }), { count: 0, entries: 0, value: 0 });
-        const group = el("tr", "group");
-        const share = el("th");
-        share.append(meter(totals.count / total));
-        group.append(el("th", null, name), el("th", "num", totals.count), share, el("th", "num", totals.entries), el("th", "num col-value", money(totals.value) || "—"));
-        body.append(group);
-        for (const status of statuses) {
-          const bucket = summary[status];
-          const row = el("tr", "status" + (bucket.count ? "" : " zero"));
-          const cell = el("td");
-          cell.append(el("span", "pill s-" + status, LABELS[status]), el("span", "hint", HINTS[status]));
-          const bar = el("td");
-          bar.append(meter(bucket.count / total));
-          row.append(cell, el("td", "num", bucket.count), bar, el("td", "num", bucket.entries), el("td", "num col-value", money(bucket.value) || "—"));
-          row.addEventListener("click", () => {
-            filter = status;
-            render();
-            $("tabs").scrollIntoView({ behavior: "smooth", block: "start" });
-          });
-          body.append(row);
-        }
-      }
-      table.append(thead, body);
-      $("status-table").replaceChildren(table);
-    }
-
     function renderTabs(summary) {
-      const tabs = [["due", "To enter", summary.due], ["all", "All", summary.all], ...STATUSES.map((status) => [status, LABELS[status], summary[status].count])];
-      $("tabs").replaceChildren(...tabs.filter(([key, , count]) => key === "all" || key === "due" || count > 0 || key === filter).map(([key, label, count]) => {
+      const tabs = [["all", "All", summary.all], ...Object.entries(STAGES).map(([key, stage]) => [key, stage.label, summary[key].count])];
+      $("tabs").replaceChildren(...tabs.filter(([key, , count]) => key === "all" || count > 0 || key === filter).map(([key, label, count]) => {
         const button = el("button", null, label);
         button.type = "button";
         button.setAttribute("aria-pressed", String(filter === key));
@@ -517,7 +651,7 @@
 
     function matches(contest) {
       if (!query) return true;
-      const haystack = [contest.title, contest.prize, contest.notes, contest.url, contest.source, ...(contest.tags || [])].join(" ").toLowerCase();
+      const haystack = [contest.title, contest.prize, contest.notes, contest.url, contest.source, contest.reason, ...(contest.tags || [])].join(" ").toLowerCase();
       return haystack.includes(query);
     }
 
@@ -527,9 +661,13 @@
       left.append(el("h3", null, "Notes"), el("p", null, contest.notes || "No notes."));
       const facts = el("dl");
       const rows = [
+        ["Needs you", contest.reason],
+        ["How to enter", contest.entry_method && contest.entry_method.replace("_", " ")],
+        ["Frequency", contest.frequency],
         ["Source", contest.source],
         ["Tags", (contest.tags || []).join(", ")],
         ["Deadline", contest.deadline],
+        ["Next entry", contest.status === "active" ? local(contest.next_at) : ""],
         ["Last entry", local(contest.last_entry_at)],
         ["Added", local(contest.created_at)],
         ["Id", contest.id],
@@ -549,7 +687,7 @@
         const events = full.history || [];
         list.replaceChildren(...(events.length ? events.map((event) => {
           const item = el("li");
-          item.append(el("time", null, local(event.at)), el("span", null, (LABELS[event.kind] || event.kind) + (event.note ? " · " + event.note : "")));
+          item.append(el("time", null, local(event.at)), el("span", null, (KINDS[event.kind] || event.kind) + (event.note ? " · " + event.note : "")));
           return item;
         }) : [el("li", null, "No events yet.")]));
       }).catch(() => list.replaceChildren(el("li", null, "Could not load history.")));
@@ -557,6 +695,8 @@
     }
 
     function row(contest, now) {
+      const key = stageOf(contest, now);
+      const stage = STAGES[key];
       const item = el("article", "row" + (open.has(contest.id) ? " open" : ""));
       const summary = el("div", "summary");
       const main = el("div");
@@ -578,13 +718,14 @@
 
       const side = el("div", "side");
       const top = el("div");
-      top.append(el("span", "prio", "●".repeat(contest.priority || 3)), document.createTextNode(" "), el("span", "pill s-" + contest.status, LABELS[contest.status] || contest.status));
+      top.append(el("span", "prio", "●".repeat(contest.priority || 3)), document.createTextNode(" "), el("span", "pill t-" + stage.tone, stage.label));
       side.append(top);
-      if (isDue(contest, now)) side.append(el("span", "due", "to enter now"));
-      else if (contest.status === "active" && contest.next_at) side.append(el("span", null, "next " + relative(moment(contest.next_at))));
+      if (key === "to_enter") side.append(el("span", "due", "enter now"));
+      else if (key === "needs_user") side.append(el("span", "due", contest.reason || "needs you"));
+      else if (key === "recurring") side.append(el("span", null, "next " + relative(moment(contest.next_at))));
       const deadline = moment(contest.deadline, true);
       if (deadline !== null) side.append(el("span", null, (deadline < now ? "closed " : "closes ") + relative(deadline)));
-      side.append(el("span", null, (contest.entries || 0) + (contest.entries === 1 ? " entry" : " entries")));
+      side.append(el("span", null, plural(contest.entries || 0, "entry", "entries")));
 
       summary.append(main, side);
       summary.addEventListener("click", () => {
@@ -597,27 +738,28 @@
       return item;
     }
 
+    function emptyMessage(contests, summary) {
+      if (!contests.length) return "No contests yet. The bot will add them as it finds them.";
+      if (filter === "to_enter" && summary.recurring.next) return "Nothing to enter right now. Next entry " + relative(summary.recurring.next) + ".";
+      return "No contests match.";
+    }
+
     function render() {
       if (!snapshot) return;
       const now = Date.now();
       const contests = snapshot.contests || [];
       const activity = snapshot.activity || [];
       const summary = summarize(contests, now);
-      if (filter === null) filter = summary.due > 0 ? "due" : "all";
-      renderStats(snapshot.stats || {}, summary);
+      if (filter === null) filter = summary.to_enter.count ? "to_enter" : summary.needs_user.count ? "needs_user" : "all";
+      renderHeadline(summary, snapshot.stats || {});
+      renderFlow(summary);
+      renderTabs(summary);
       renderChart(activity);
       renderActivityTable(activity);
-      renderStatusTable(summary);
-      renderTabs(summary);
-      const visible = contests.filter((contest) => (filter === "all" || (filter === "due" ? isDue(contest, now) : contest.status === filter)) && matches(contest));
-      if (visible.length) {
-        $("list").replaceChildren(...visible.map((contest) => row(contest, now)));
-      } else {
-        const upcoming = contests.filter((c) => c.status === "active" && c.next_at).map((c) => moment(c.next_at)).filter((t) => t > now).sort((a, b) => a - b)[0];
-        const message = filter === "due" && upcoming ? "Nothing to enter right now. Next entry " + relative(upcoming) + "." : contests.length ? "No contests match." : "No contests yet. The bot will add them as it finds them.";
-        $("list").replaceChildren(el("div", "empty", message));
-      }
-      $("footer").textContent = "Server time " + local(snapshot.generated_at) + " · refreshes every minute";
+      const visible = contests.filter((contest) => (filter === "all" || stageOf(contest, now) === filter) && matches(contest));
+      if (visible.length) $("list").replaceChildren(...visible.map((contest) => row(contest, now)));
+      else $("list").replaceChildren(el("div", "empty", emptyMessage(contests, summary)));
+      $("footer").textContent = "Server time " + local(snapshot.generated_at) + " · recurring contests reset at midnight Zurich · refreshes every minute";
       tick();
     }
 
@@ -626,10 +768,19 @@
     }
 
     let resizeFrame = 0;
+    let lastWide = null;
     new ResizeObserver(() => {
       cancelAnimationFrame(resizeFrame);
-      resizeFrame = requestAnimationFrame(() => { if (snapshot) renderChart(snapshot.activity || []); });
-    }).observe($("chart"));
+      resizeFrame = requestAnimationFrame(() => {
+        if (!snapshot) return;
+        renderChart(snapshot.activity || []);
+        const wide = $("flow").clientWidth >= 720;
+        if (wide !== lastWide) {
+          lastWide = wide;
+          renderFlow(summarize(snapshot.contests || [], Date.now()));
+        }
+      });
+    }).observe($("app"));
 
     $("login-form").addEventListener("submit", (event) => {
       event.preventDefault();

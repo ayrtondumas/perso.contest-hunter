@@ -1,8 +1,8 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from contest_hunter.service import ContestError, make_id, normalize_url
+from contest_hunter.service import ContestError, make_id, next_reset, normalize_url
 
 URL = "https://example.com/win"
 
@@ -79,17 +79,48 @@ def test_add_contest_rejects_invalid_fields(service, fields):
         service.add_contest(url, "Win a bike", **fields)
 
 
-def test_check_urls_reports_known_unknown_and_invalid(service):
+def test_normalize_url_accepts_mailto(service):
+    # given
+    messy = "mailto:Contest@Radio.ch?subject=Concours%20NOEL&body=hello"
+
+    # when
+    normalized = normalize_url(messy)
+
+    # then
+    assert normalized == "mailto:contest@radio.ch?subject=concours+noel"
+
+
+def test_add_contest_mailto_defaults_entry_method_to_email(service, repository):
+    # given
+    url = "mailto:contest@radio.ch?subject=Noel"
+
+    # when
+    added = service.add_contest(url, "Radio contest")
+
+    # then
+    assert repository.items[added["id"]]["entry_method"] == "email"
+
+
+def test_check_urls_returns_only_unknown_urls(service):
+    # given
+    service.add_contest(URL, "Win a bike")
+
+    # when
+    result = service.check_urls(["http://www.example.com/win/#rules", "https://other.com/x", "https://other.com/x/?utm_source=a", "nope"])
+
+    # then
+    assert result == {"unknown": ["https://other.com/x"], "known_count": 1, "invalid": ["nope"]}
+
+
+def test_check_urls_can_include_known_details(service):
     # given
     added = service.add_contest(URL, "Win a bike")
 
     # when
-    result = service.check_urls([URL, "https://other.com/x", "nope"])
+    result = service.check_urls([URL], unknown_only=False)
 
     # then
-    assert result["results"][0] == {"url": URL, "known": True, "id": added["id"], "status": "active", "entries": 0, "next_at": "2026-12-08T12:00:00Z"}
-    assert result["results"][1] == {"url": "https://other.com/x", "known": False}
-    assert "error" in result["results"][2]
+    assert result["known"] == [{"url": URL, "id": added["id"], "status": "active", "entries": 0, "next_at": "2026-12-08T12:00:00Z"}]
 
 
 def test_check_urls_rejects_string(service):
@@ -126,7 +157,7 @@ def test_next_due_skips_future_entries_and_reports_wake_at(service, clock):
 
     # then
     assert result["due"] == []
-    assert result["wake_at"] == "2026-12-09T12:00:00Z"
+    assert result["wake_at"] == "2026-12-08T23:00:00Z"
 
 
 def test_next_due_expires_contests_past_deadline(service, repository, clock):
@@ -160,8 +191,201 @@ def test_record_entry_daily_reschedules(service, repository):
     result = service.record_entry(added["id"], note="done")
 
     # then
-    assert result == {"id": added["id"], "status": "active", "entries": 1, "next_at": "2026-12-09T12:00:00Z"}
+    assert result == {"id": added["id"], "status": "active", "entries": 1, "next_at": "2026-12-08T23:00:00Z"}
     assert repository.events[-1] == {"id": added["id"], "at": "2026-12-08T12:00:00Z", "kind": "entry", "note": "done"}
+
+
+@pytest.mark.parametrize(
+    ("now", "days", "expected"),
+    [
+        (datetime(2026, 12, 8, 21, 0, tzinfo=timezone.utc), 1, "2026-12-08T23:00:00+00:00"),
+        (datetime(2026, 12, 8, 23, 30, tzinfo=timezone.utc), 1, "2026-12-09T23:00:00+00:00"),
+        (datetime(2026, 7, 1, 19, 0, tzinfo=timezone.utc), 1, "2026-07-01T22:00:00+00:00"),
+        (datetime(2026, 3, 28, 12, 0, tzinfo=timezone.utc), 1, "2026-03-28T23:00:00+00:00"),
+        (datetime(2026, 3, 29, 12, 0, tzinfo=timezone.utc), 1, "2026-03-29T22:00:00+00:00"),
+        (datetime(2026, 10, 24, 12, 0, tzinfo=timezone.utc), 1, "2026-10-24T22:00:00+00:00"),
+        (datetime(2026, 10, 25, 12, 0, tzinfo=timezone.utc), 1, "2026-10-25T23:00:00+00:00"),
+        (datetime(2026, 12, 7, 19, 0, tzinfo=timezone.utc), 7, "2026-12-13T23:00:00+00:00"),
+    ],
+)
+def test_next_reset_is_midnight_zurich(now, days, expected):
+    # given
+    moment = now
+
+    # when
+    reset = next_reset(moment, days)
+
+    # then
+    assert reset.isoformat() == expected
+
+
+def test_evening_daily_entry_is_due_for_next_day_run(service, clock):
+    # given
+    clock.now = datetime(2026, 12, 8, 19, 30, tzinfo=timezone.utc)
+    added = service.add_contest(URL, "Daily", frequency="daily")
+    service.record_entry(added["id"])
+    clock.now = datetime(2026, 12, 9, 12, 30, tzinfo=timezone.utc)
+
+    # when
+    result = service.next_due()
+
+    # then
+    assert [item["id"] for item in result["due"]] == [added["id"]]
+
+
+def test_next_due_ranks_by_value_within_priority(service):
+    # given
+    cheap = service.add_contest("https://a.com/1", "Cheap", priority=4, value=10, deadline="2026-12-10")
+    rich = service.add_contest("https://a.com/2", "Rich", priority=4, value=5000, deadline="2027-06-01")
+
+    # when
+    result = service.next_due()
+
+    # then
+    assert [item["id"] for item in result["due"]] == [rich["id"], cheap["id"]]
+
+
+def test_next_due_returns_ranking_fields_and_truncates_notes(service, clock):
+    # given
+    added = service.add_contest(URL, "Bike", value=800, priority=4, frequency="daily", notes="x" * 500)
+    service.record_entry(added["id"])
+    clock.now += timedelta(days=1)
+
+    # when
+    item = service.next_due()["due"][0]
+
+    # then
+    assert item["value"] == 800
+    assert item["priority"] == 4
+    assert item["status"] == "active"
+    assert item["last_entry_at"] == "2026-12-08T12:00:00Z"
+    assert len(item["notes"]) == 161
+    assert item["notes"].endswith("…")
+
+
+def test_next_due_full_notes(service):
+    # given
+    service.add_contest(URL, "Bike", notes="x" * 500)
+
+    # when
+    item = service.next_due(full_notes=True)["due"][0]
+
+    # then
+    assert item["notes"] == "x" * 500
+
+
+def test_next_due_filters(service):
+    # given
+    service.add_contest("https://a.com/1", "Cheap daily", frequency="daily", value=10)
+    rich = service.add_contest("https://a.com/2", "Rich daily", frequency="daily", value=900, deadline="2026-12-20")
+    service.add_contest("https://a.com/3", "Rich once", value=900, deadline="2026-12-20")
+    service.add_contest("https://a.com/4", "Rich late", frequency="daily", value=900, deadline="2027-02-01")
+
+    # when
+    result = service.next_due(frequency="daily", min_value=100, entries_max=0, deadline_before="2026-12-31")
+
+    # then
+    assert [item["id"] for item in result["due"]] == [rich["id"]]
+    assert result["remaining"] == 0
+
+
+def test_next_due_paginates(service):
+    # given
+    ids = [service.add_contest(f"https://a.com/{n}", f"C{n}", value=n)["id"] for n in range(5)]
+
+    # when
+    result = service.next_due(limit=2, offset=2)
+
+    # then
+    assert [item["id"] for item in result["due"]] == [ids[2], ids[1]]
+    assert result["remaining"] == 1
+
+
+def test_next_due_rejects_invalid_filter(service):
+    # given
+    filters = {"min_value": -5}
+
+    # when / then
+    with pytest.raises(ContestError):
+        service.next_due(**filters)
+
+
+def test_record_entries_batches_and_isolates_failures(service, repository):
+    # given
+    first = service.add_contest("https://a.com/1", "One")
+    second = service.add_contest("https://a.com/2", "Two", frequency="daily")
+
+    # when
+    result = service.record_entries([{"id": first["id"]}, {"id": second["id"], "note": "ok"}, {"id": "missing"}, {"note": "no id"}])
+
+    # then
+    assert result["ok"] == 2
+    assert result["failed"] == 2
+    assert result["results"][0]["status"] == "awaiting"
+    assert result["results"][1]["status"] == "active"
+    assert result["results"][2] == {"id": "missing", "error": "unknown contest: missing"}
+    assert repository.items[second["id"]]["entries"] == 1
+
+
+def test_record_entries_rejects_oversized_batch(service):
+    # given
+    entries = [{"id": "x"}] * 51
+
+    # when / then
+    with pytest.raises(ContestError):
+        service.record_entries(entries)
+
+
+def test_set_statuses_batches(service):
+    # given
+    won = service.add_contest("https://a.com/1", "One")
+    lost = service.add_contest("https://a.com/2", "Two")
+
+    # when
+    result = service.set_statuses([{"id": won["id"], "status": "won"}, {"id": lost["id"], "status": "lost"}, {"id": lost["id"]}])
+
+    # then
+    assert [item.get("status") for item in result["results"]] == ["won", "lost", None]
+    assert result["results"][2]["error"] == "missing field(s): status"
+
+
+def test_needs_user_keeps_reason_and_leaves_due_list(service, repository):
+    # given
+    added = service.add_contest(URL, "Captcha", frequency="daily")
+
+    # when
+    result = service.set_status(added["id"], "needs_user", note="SMS code required")
+
+    # then
+    assert result == {"id": added["id"], "status": "needs_user", "reason": "SMS code required"}
+    assert service.next_due()["due"] == []
+
+
+def test_needs_user_reason_cleared_after_entry(service, repository):
+    # given
+    added = service.add_contest(URL, "Captcha", frequency="daily")
+    service.set_status(added["id"], "needs_user", note="QR code")
+
+    # when
+    service.record_entry(added["id"])
+
+    # then
+    assert "reason" not in repository.items[added["id"]]
+    assert repository.items[added["id"]]["status"] == "active"
+
+
+def test_needs_user_expires_after_deadline(service, repository, clock):
+    # given
+    added = service.add_contest(URL, "Captcha", deadline="2026-12-08")
+    service.set_status(added["id"], "needs_user", note="captcha")
+    clock.now += timedelta(days=1)
+
+    # when
+    result = service.next_due()
+
+    # then
+    assert result["expired"] == 1
+    assert repository.items[added["id"]]["status"] == "expired"
 
 
 def test_record_entry_once_marks_awaiting(service):

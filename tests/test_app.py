@@ -145,9 +145,9 @@ def test_lite_exposes_fewer_tools_than_full(app):
     full, lite = _tools(app, full_path), _tools(app, lite_path)
 
     # then
-    assert lite == {"check_urls", "add_contest", "next_due", "record_entry", "set_status"}
+    assert lite == {"check_urls", "add_contest", "next_due", "record_entry", "record_entries", "set_status", "set_statuses"}
     assert lite < full
-    assert len(full) == 11
+    assert len(full) == 13
 
 
 def test_end_to_end_add_then_due(app):
@@ -263,3 +263,17 @@ def test_state_api_is_read_only(app):
 
     # then
     assert response["statusCode"] == 405
+
+
+def test_end_to_end_batch_record_entries(app):
+    # given
+    add = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "add_contest", "arguments": {"url": "https://a.com/x", "title": "Bike"}}}
+    added = json.loads(json.loads(app.handle(_event("/mcp/lite", body=add))["body"])["result"]["content"][0]["text"])
+    batch = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "record_entries", "arguments": {"entries": [{"id": added["id"], "next_at": "2027-01-01"}]}}}
+
+    # when
+    response = app.handle(_event("/mcp/lite", body=batch))
+
+    # then
+    payload = json.loads(json.loads(response["body"])["result"]["content"][0]["text"])
+    assert payload == {"ok": 1, "failed": 0, "results": [{"id": added["id"], "status": "awaiting", "entries": 1}]}
