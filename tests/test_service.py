@@ -575,3 +575,46 @@ def test_snapshot_ignores_activity_older_than_window(service, clock):
 
     # then
     assert sum(day["entries"] + day["found"] for day in activity) == 0
+
+
+def test_add_contest_keeps_draw_date(service, repository):
+    # given
+    url = URL
+
+    # when
+    added = service.add_contest(url, "Bike", deadline="2026-12-20", draw_date="2026-12-22T10:00:00+01:00")
+
+    # then
+    assert repository.items[added["id"]]["draw_date"] == "2026-12-22T09:00:00Z"
+
+
+def test_add_contest_rejects_invalid_draw_date(service):
+    # given
+    draw_date = "after christmas"
+
+    # when / then
+    with pytest.raises(ContestError):
+        service.add_contest(URL, "Bike", draw_date=draw_date)
+
+
+def test_record_entries_sets_draw_date(service, repository):
+    # given
+    added = service.add_contest(URL, "Bike")
+
+    # when
+    service.record_entries([{"id": added["id"], "draw_date": "2027-01-05"}])
+
+    # then
+    assert repository.items[added["id"]]["draw_date"] == "2027-01-05"
+    assert repository.items[added["id"]]["status"] == "awaiting"
+
+
+def test_update_contest_sets_draw_date(service):
+    # given
+    added = service.add_contest(URL, "Bike")
+
+    # when
+    result = service.update_contest(added["id"], {"draw_date": "2027-01-05"})
+
+    # then
+    assert result["draw_date"] == "2027-01-05"

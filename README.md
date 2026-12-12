@@ -28,6 +28,10 @@ Statuses, in progress: `inbox` (found, not decided) · `active` (keep entering) 
 `awaiting` (no more entries, waiting for the draw).
 Cleared: `won` · `lost` · `skipped` (deliberately ignored) · `expired` (deadline passed while inbox/active/needs_user).
 
+Draw dates: pass `draw_date` to `add_contest`, `record_entry(ies)` or `update_contest` when the rules say when the winner
+is drawn. The dashboard's draw calendar shows them, and falls back to the deadline (marked as estimated) for contests
+waiting for a draw without one.
+
 Dashboard: `https://contest-hunter.tonton.company/state` (token required, read-only).
 
 ## Dev

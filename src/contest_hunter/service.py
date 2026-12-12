@@ -9,8 +9,8 @@ CLOSED = ("won", "lost", "expired", "skipped")
 UNENTERED = ("inbox", "active", "needs_user")
 FREQUENCIES = {"once": None, "daily": 1, "weekly": 7, "monthly": 30}
 ENTRY_METHODS = ("web_form", "email", "social", "app", "sms", "phone", "postal", "other")
-EDITABLE = ("title", "prize", "value", "priority", "frequency", "entry_method", "deadline", "next_at", "source", "tags", "notes")
-SUMMARY = ("id", "title", "url", "prize", "value", "deadline", "priority", "frequency", "entry_method", "entries", "next_at", "status", "reason")
+EDITABLE = ("title", "prize", "value", "priority", "frequency", "entry_method", "deadline", "draw_date", "next_at", "source", "tags", "notes")
+SUMMARY = ("id", "title", "url", "prize", "value", "deadline", "draw_date", "priority", "frequency", "entry_method", "entries", "next_at", "status", "reason")
 DUE = ("id", "title", "url", "prize", "value", "priority", "status", "deadline", "frequency", "entry_method", "entries", "last_entry_at", "notes")
 TRACKING_PREFIXES = (
     "utm_", "fbclid", "gclid", "dclid", "msclkid", "yclid", "ttclid", "twclid", "li_fat_id",
@@ -133,7 +133,7 @@ def _check(key: str, value):
             _integer(value, "priority", 1, 5)
         case "value":
             _number(value, "value")
-        case "deadline":
+        case "deadline" | "draw_date":
             moment = parse_moment(value, end_of_day=True)
             return value if len(value) == 10 else iso(moment)
         case "next_at":
@@ -338,10 +338,14 @@ class ContestService:
             result["expired"] = expired
         return result
 
-    def record_entry(self, contest_id: str, note: str | None = None, next_at: str | None = None, final: bool = False) -> dict:
+    def record_entry(
+        self, contest_id: str, note: str | None = None, next_at: str | None = None, final: bool = False, draw_date: str | None = None
+    ) -> dict:
         contest = self._require(contest_id)
         if contest.get("status") in CLOSED:
             raise ContestError(f"contest {contest_id} is {contest['status']}")
+        if draw_date:
+            contest["draw_date"] = _check("draw_date", draw_date)
         now = self._clock()
         contest["entries"] = int(contest.get("entries", 0)) + 1
         contest["last_entry_at"] = iso(now)
@@ -361,7 +365,7 @@ class ContestService:
         return _pick(contest, ("id", "status", "entries", "next_at"))
 
     def record_entries(self, entries: list[dict]) -> dict:
-        return self._each(entries, ("note", "next_at", "final"), (), self.record_entry)
+        return self._each(entries, ("note", "next_at", "final", "draw_date"), (), self.record_entry)
 
     def set_status(self, contest_id: str, status: str, note: str | None = None) -> dict:
         _check("status", status)

@@ -10,6 +10,7 @@ FULL_INSTRUCTIONS = (
     "Tracks online contests so you don't have to keep them in context. "
     "Loop: next_due -> enter each contest -> record_entries (one call for the whole batch). "
     "Periodic contests reset at midnight Europe/Zurich. "
+    "Record the draw date (draw_date) when the rules give one. "
     "When you find contests: check_urls returns only the unknown ones (URLs are normalized), then add_contest; "
     "add_contest is idempotent, so check_urls is optional during sweeps. "
     "If a contest needs a human (captcha, SMS code, QR code), set_status needs_user with the reason as note. "
@@ -19,6 +20,7 @@ FULL_INSTRUCTIONS = (
 LITE_INSTRUCTIONS = (
     "Contest tracker. Loop: next_due -> enter -> record_entries (batch). Periodic contests reset at midnight Zurich. "
     "New finds: add_contest (idempotent; check_urls returns only unknown URLs). "
+    "Pass draw_date when the rules say when the winner is drawn. "
     "Outcomes: set_statuses; needs_user + note when a captcha/SMS/QR blocks you. Sleep until wake_at when nothing is due."
 )
 
@@ -34,6 +36,7 @@ TITLE = {"type": "string"}
 PRIZE = {"type": "string", "description": "What can be won."}
 VALUE = {"type": "number", "minimum": 0, "description": "Estimated prize value in USD."}
 DEADLINE = {"type": "string", "description": "Closing date, YYYY-MM-DD or ISO-8601."}
+DRAW_DATE = {"type": "string", "description": "When the winner is drawn or announced, YYYY-MM-DD or ISO-8601."}
 FREQUENCY = {"type": "string", "enum": list(FREQUENCIES), "description": "How often one may enter. Default once. Resets at midnight Zurich."}
 ENTRY_METHOD = {"type": "string", "enum": list(ENTRY_METHODS), "description": "How to enter. Defaults to email for mailto: URLs."}
 PRIORITY = {"type": "integer", "minimum": 1, "maximum": 5, "description": "5 is highest. Default 3."}
@@ -92,8 +95,8 @@ def _tool(name: str, description: str, properties: dict, required: tuple[str, ..
 
 
 def full_server(service: ContestService) -> McpServer:
-    add_fields = ("prize", "value", "deadline", "frequency", "entry_method", "priority", "status", "source", "tags", "notes")
-    entry_fields = ("note", "next_at", "final")
+    add_fields = ("prize", "value", "deadline", "draw_date", "frequency", "entry_method", "priority", "status", "source", "tags", "notes")
+    entry_fields = ("note", "next_at", "final", "draw_date")
     tools = [
         _tool(
             "check_urls",
@@ -107,8 +110,8 @@ def full_server(service: ContestService) -> McpServer:
         _tool(
             "add_contest",
             "Track a contest. Idempotent: a known URL returns duplicate=true.",
-            {"url": URL, "title": TITLE, "prize": PRIZE, "value": VALUE, "deadline": DEADLINE, "frequency": FREQUENCY,
-             "entry_method": ENTRY_METHOD, "priority": PRIORITY,
+            {"url": URL, "title": TITLE, "prize": PRIZE, "value": VALUE, "deadline": DEADLINE, "draw_date": DRAW_DATE,
+             "frequency": FREQUENCY, "entry_method": ENTRY_METHOD, "priority": PRIORITY,
              "status": STATUS | {"description": "Default active. Use inbox to decide later."},
              "source": SOURCE, "tags": TAGS, "notes": NOTES},
             ("url", "title"),
@@ -128,7 +131,7 @@ def full_server(service: ContestService) -> McpServer:
         _tool(
             "record_entry",
             "Record that you entered a contest. The next entry is scheduled from its frequency (midnight Zurich).",
-            {"id": ID, "note": NOTE, "next_at": NEXT_AT, "final": FINAL},
+            {"id": ID, "note": NOTE, "next_at": NEXT_AT, "final": FINAL, "draw_date": DRAW_DATE},
             ("id",),
             lambda a: service.record_entry(a["id"], **_only(a, entry_fields)),
             WRITE,
@@ -136,7 +139,7 @@ def full_server(service: ContestService) -> McpServer:
         _tool(
             "record_entries",
             f"Record up to {MAX_BATCH} entries in one call. Items fail independently.",
-            {"entries": _batch({"note": NOTE, "next_at": NEXT_AT, "final": FINAL}, ())},
+            {"entries": _batch({"note": NOTE, "next_at": NEXT_AT, "final": FINAL, "draw_date": DRAW_DATE}, ())},
             ("entries",),
             lambda a: service.record_entries(_items(a, "entries", entry_fields)),
             WRITE,
@@ -170,7 +173,7 @@ def full_server(service: ContestService) -> McpServer:
             "update_contest",
             "Edit contest fields. An empty string clears a field.",
             {"id": ID, "title": TITLE, "prize": PRIZE, "value": VALUE, "priority": PRIORITY, "frequency": FREQUENCY,
-             "entry_method": ENTRY_METHOD, "deadline": DEADLINE, "next_at": NEXT_AT, "source": SOURCE, "tags": TAGS,
+             "entry_method": ENTRY_METHOD, "deadline": DEADLINE, "draw_date": DRAW_DATE, "next_at": NEXT_AT, "source": SOURCE, "tags": TAGS,
              "notes": NOTES},
             ("id",),
             lambda a: service.update_contest(a["id"], _only(a, EDITABLE)),
@@ -215,7 +218,8 @@ def full_server(service: ContestService) -> McpServer:
 
 
 def lite_server(service: ContestService) -> McpServer:
-    add_fields = ("prize", "value", "deadline", "frequency", "entry_method", "priority", "notes")
+    add_fields = ("prize", "value", "deadline", "draw_date", "frequency", "entry_method", "priority", "notes")
+    entry_fields = ("note", "final", "draw_date")
     tools = [
         _tool(
             "check_urls",
@@ -228,7 +232,7 @@ def lite_server(service: ContestService) -> McpServer:
         _tool(
             "add_contest",
             "Track a contest (idempotent).",
-            {"url": URL, "title": TITLE, "prize": PRIZE, "value": VALUE, "deadline": DEADLINE,
+            {"url": URL, "title": TITLE, "prize": PRIZE, "value": VALUE, "deadline": DEADLINE, "draw_date": DRAW_DATE,
              "frequency": FREQUENCY, "entry_method": ENTRY_METHOD, "priority": PRIORITY, "notes": NOTES},
             ("url", "title"),
             lambda a: service.add_contest(a["url"], a["title"], **_only(a, add_fields)),
@@ -245,17 +249,17 @@ def lite_server(service: ContestService) -> McpServer:
         _tool(
             "record_entry",
             "Mark a contest as entered.",
-            {"id": ID, "note": NOTE, "final": FINAL},
+            {"id": ID, "note": NOTE, "final": FINAL, "draw_date": DRAW_DATE},
             ("id",),
-            lambda a: service.record_entry(a["id"], **_only(a, ("note", "final"))),
+            lambda a: service.record_entry(a["id"], **_only(a, entry_fields)),
             WRITE,
         ),
         _tool(
             "record_entries",
             "Mark several contests as entered.",
-            {"entries": _batch({"note": NOTE, "final": FINAL}, ())},
+            {"entries": _batch({"note": NOTE, "final": FINAL, "draw_date": DRAW_DATE}, ())},
             ("entries",),
-            lambda a: service.record_entries(_items(a, "entries", ("note", "final"))),
+            lambda a: service.record_entries(_items(a, "entries", entry_fields)),
             WRITE,
         ),
         _tool(
