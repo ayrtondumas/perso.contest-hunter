@@ -37,7 +37,42 @@ Dashboard: `https://contest-hunter.tonton.company/state` (token required, read-o
 ## Dev
 
 ```bash
-uv run --python 3.13 pytest -q
+uv run --locked pytest -q
+tofu -chdir=infra fmt -check
+tofu -chdir=infra init -backend=false
+tofu -chdir=infra validate
 ```
 
-Deployed by `../perso.infra` (`contest-hunter.tf`).
+Pull requests run the tests and OpenTofu checks. A merge to `main` deploys `infra/` with OpenTofu, using a short-lived AWS role.
+
+## Infra
+
+`infra/` is an independent OpenTofu stack. Remote state lives in the shared S3 bucket
+`jobs-tfstate-<account_id>` under key `contest-hunter/terraform.tfstate` (`eu-north-1`, lockfile).
+Pass the bucket at init:
+
+```bash
+export TF_VAR_account_id=...   # never commit the account id
+tofu -chdir=infra init -input=false -backend-config="bucket=jobs-tfstate-${TF_VAR_account_id}"
+tofu -chdir=infra plan
+tofu -chdir=infra apply
+```
+
+This stack manages the Lambda, DynamoDB table, IAM role, log group, API Gateway integration,
+`$default` route, and Lambda invoke permission. The HTTP API, stage, custom domain, certificate,
+and DNS stay in `perso.infra`. The API id is looked up by name (`contest-hunter`); set
+`TF_VAR_api_id` only to override that lookup.
+
+GitHub Actions deploy assumes `arn:aws:iam::<account>:role/github-contest-hunter-deploy` through OIDC
+and needs the repository secret `AWS_ACCOUNT_ID`.
+
+## One-time import from perso.infra
+
+The live resources already exist, and `infra/imports.tf` adopts all eight of them on the first apply.
+Before that apply, `perso.infra` must have been applied: it creates the `github-contest-hunter-deploy`
+role and the `contest-hunter-boundary` policy, and drops these resources from its own state without
+destroying them.
+
+The first plan must show **8 to import, 0 to add and 0 to destroy**. In-place changes to the Lambda
+package and the role's permissions boundary are expected. Run the first apply with admin credentials:
+the deploy role cannot attach the boundary to an existing role.
