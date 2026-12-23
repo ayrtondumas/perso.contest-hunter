@@ -1,7 +1,3 @@
-# Static IDs: imported on the first plan/apply after `tofu init`.
-# Dynamic API Gateway integration and route IDs are imported once with
-# `tofu import`; see README.md.
-
 import {
   to = aws_dynamodb_table.contest_hunter
   id = "contest-hunter"
@@ -30,4 +26,14 @@ import {
 import {
   to = aws_lambda_permission.contest_hunter
   id = "contest-hunter/AllowApiGateway"
+}
+
+import {
+  to = aws_apigatewayv2_integration.contest_hunter
+  id = "${local.api_id}/mciafjn"
+}
+
+import {
+  to = aws_apigatewayv2_route.contest_hunter
+  id = "${local.api_id}/78rokwj"
 }

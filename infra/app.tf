@@ -78,8 +78,9 @@ data "aws_iam_policy_document" "contest_hunter" {
 }
 
 resource "aws_iam_role" "contest_hunter" {
-  name               = "contest-hunter-lambda"
-  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+  name                 = "contest-hunter-lambda"
+  assume_role_policy   = data.aws_iam_policy_document.lambda_assume.json
+  permissions_boundary = "arn:aws:iam::${var.account_id}:policy/contest-hunter-boundary"
 }
 
 resource "aws_iam_role_policy" "contest_hunter" {
