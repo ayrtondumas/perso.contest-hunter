@@ -186,7 +186,10 @@ def test_dashboard_is_public_and_locked_down(app):
     assert response["statusCode"] == 200
     assert response["body"] == DASHBOARD
     assert response["headers"]["Content-Type"].startswith("text/html")
-    assert "default-src 'none'" in response["headers"]["Content-Security-Policy"]
+    csp = response["headers"]["Content-Security-Policy"]
+    assert "default-src 'none'" in csp
+    assert "https://fonts.googleapis.com" in csp
+    assert "https://fonts.gstatic.com" in csp
     assert response["headers"]["Referrer-Policy"] == "no-referrer"
 
 
